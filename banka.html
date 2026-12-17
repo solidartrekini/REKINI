@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-body.ro [data-act=pick],body.ro [data-add],body.ro [data-addinv],body.ro [data-find],body.ro [data-findinv],body.ro [data-ignore],body.ro [data-unignore],body.ro [data-unlink],body.ro [data-uninv],body.ro [data-findtx],body.ro [data-act=del-month],body.ro .up-panel{display:none!important}
+body.ro [data-act=pick],body.ro [data-add],body.ro [data-addinv],body.ro [data-find],body.ro [data-findinv],body.ro [data-ignore],body.ro [data-unignore],body.ro [data-unlink],body.ro [data-uninv],body.ro [data-findtx],body.ro [data-act=del-month],body.ro [data-act=add-acct],body.ro [data-act=ren-acct],body.ro [data-act=del-acct],body.ro .up-panel{display:none!important}
 :root { --bg: #eef0ef; --surface: #fff; --surface-2: #f6f7f6; --line: #d6dbd9; --ink: #18201e; --muted: #5d6965; --accent: #9e2a35; --accent-ink: #fff; --ok: #1f6d4c; --warn: #8a5a00; --warn-soft: #fbf0d8; --bad: #a3242f; --bad-soft: #fbe3e5; --ok-soft: #dff2e8;
   --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; --r: 6px }
 @media (prefers-color-scheme: dark) { :root { --bg: #141917; --surface: #1c2220; --surface-2: #222a27; --line: #34403c; --ink: #e8edeb; --muted: #9aa7a2; --accent: #e0707a; --accent-ink: #1a0f10; --ok: #6fcf9f; --warn: #e6b450; --warn-soft: #3a2f15; --bad: #f08a92; --bad-soft: #3d1c20; --ok-soft: #173326; color-scheme: dark } }
@@ -56,6 +56,12 @@ tr.miss td:first-child { box-shadow: inset 4px 0 0 var(--bad) } tr.has td:first-
 #fd .it:hover { border-color: var(--accent) } #fd .it small { color: var(--muted); display: block }
 .acts { display: flex; gap: 6px; flex-wrap: wrap }
 th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap } th[data-sort]:hover { color: var(--ink) } th[data-sort].on { color: var(--ink) }
+.acct-tabs { display: flex; gap: 10px; flex-wrap: wrap }
+.acct { display: grid; gap: 2px; text-align: left; min-width: 220px; padding: 12px 18px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); cursor: pointer; font-size: 17px }
+.acct small { font: 13px var(--f-mono); color: var(--muted) } .acct:hover { border-color: var(--accent) }
+.acct.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) } .acct.on small { color: var(--accent-ink); opacity: .85 }
+.acct.add { border-style: dashed; place-content: center; color: var(--accent); font-weight: 600 }
+.acct-now { font-size: 15px; margin: 0 } .acct-now b { color: var(--accent) }
 [hidden] { display: none !important }
 </style></head><body>
 <header class="bar"><div class="wrap"><a href="./">← Sākums</a><h1>Konta pārskats</h1></div></header>
@@ -219,7 +225,35 @@ function parseStatement(text, filename) {
 }
 
 /* ---------- glabāšana: pa mēnešiem ---------- */
-const S = { files: [], sort: { k: "date", d: 1 }, banks: [], receipts: [], invoices: [], month: "", showIn: true, onlyMiss: false, loaded: false };
+const S = { files: [], sort: { k: "date", d: 1 }, banks: [], receipts: [], invoices: [], month: "", showIn: true, onlyMiss: false, loaded: false, acct: "", reg: { list: [] } };
+/* ---------- vairāki bankas konti ----------
+   Pirmā (pamata) konta mēneši glabājas ar id "GGGG-MM" (kā līdz šim), pārējo kontu: "GGGG-MM_2", "GGGG-MM_3"...
+   Kontu nosaukumi un IBAN glabājas ierakstā "konti". */
+const AKEY = "rr-bank-acct";
+const docId = (k, mk) => k ? mk + "_" + k : mk;
+const acctOf = b => (/_(\d+)$/.exec(b.id) || [])[1] || "";
+const myBanks = () => S.banks.filter(b => acctOf(b) === S.acct);
+const cur = () => S.banks.find(b => b.id === docId(S.acct, S.month));
+function accounts() {
+  const map = new Map([["", { k: "" }]]);
+  for (const a of S.reg.list || []) map.set(a.k, { ...map.get(a.k), ...a });
+  for (const b of S.banks.slice().sort((x, y) => x.id.localeCompare(y.id))) { const k = acctOf(b), a = map.get(k) || { k }; if (b.acc && !(S.reg.list || []).some(r => r.k === k && r.iban)) a.iban = b.acc; map.set(k, a); }
+  return [...map.values()].sort((x, y) => (Number(x.k) || 1) - (Number(y.k) || 1)).map((a, i) => ({ ...a, name: a.name || `${i + 1}. konts` }));
+}
+const curAcct = () => accounts().find(a => a.k === S.acct) || accounts()[0];
+const acctTag = () => S.acct ? "_" + String(curAcct().name).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") : "";
+async function saveReg(list) { const reg = { list, updatedAt: Date.now() }; await srv("acc/bank/konti", { method: "PUT", body: JSON.stringify(reg) }); S.reg = reg; }
+function regList() { return accounts().map(({ k, name, iban }) => ({ k, name, iban: iban || "" })); }
+function setAcct(k) { S.acct = k; try { localStorage.setItem(AKEY, k); } catch (e) {} const ms = myBanks().map(b => b.id.slice(0, 7)).sort(); if (!ms.includes(S.month)) S.month = ms.pop() || ""; }
+function choose(msg, opts) {
+  return new Promise(res => {
+    const o = document.createElement("div"); o.style.cssText = "position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px";
+    o.innerHTML = '<div class="panel" style="width:min(520px,100%);font-size:15px"><p style="margin:0;white-space:pre-line"></p><div style="display:grid;gap:8px"></div></div>';
+    o.querySelector("p").textContent = msg;
+    for (const [v, label, primary] of opts) { const b = document.createElement("button"); b.className = "btn" + (primary ? " primary" : ""); b.style.cssText = "padding:12px;font-size:15px;white-space:normal"; b.textContent = label; b.onclick = () => { o.remove(); res(v); }; o.lastChild.lastChild.appendChild(b); }
+    document.body.appendChild(o);
+  });
+}
 const txKeyBase = t => `${t.date}|${t.amount.toFixed(2)}|${norm(t.name + " " + t.desc).slice(0, 60)}`;
 function withIds(list) { const seen = {}; return list.map(t => { const b = txKeyBase(t); seen[b] = (seen[b] || 0) + 1; return { ...t, id: b + "|" + seen[b] }; }); }
 /* Dublikāti: tas pats maksājums no cita faila/formāta ar nabadzīgāku tekstu (bez apraksta vai bez nosaukuma).
@@ -249,11 +283,11 @@ function dedupeDoc(doc) {
   doc.txs = txs.filter(t => !drop.has(t.id));
   return drop.size;
 }
-async function saveStatement(list, filename, period) {
+async function saveStatement(list, filename, period, k = S.acct) {
   const byM = {}; for (const t of withIds(list)) (byM[t.date.slice(0, 7)] ||= []).push(t);
   const months = Object.keys(byM).sort();
   for (const mk of months) {
-    const old = S.banks.find(b => b.id === mk) || { txs: [], links: {}, ignore: {} };
+    const old = S.banks.find(b => b.id === docId(k, mk)) || { txs: [], links: {}, ignore: {} };
     const have = new Map(old.txs.map(t => [t.id, t]));
     for (const t of byM[mk]) have.set(t.id, have.get(t.id) || t);
     const txs = [...have.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -263,14 +297,14 @@ async function saveStatement(list, filename, period) {
     const doc = { txs, links: tmp.links, ignore: tmp.ignore, invLinks: tmp.invLinks, file: filename, periods: [...(old.periods || []), per], updatedAt: Date.now() };
     const acc0 = list.acc || old.acc; if (acc0) doc.acc = acc0;
     const an0 = list.anchor && (!old.anchor || list.anchor.date < old.anchor.date) ? list.anchor : old.anchor; if (an0) doc.anchor = an0;
-    await srv("acc/bank/" + mk, { method: "PUT", body: JSON.stringify(doc) });
+    await srv("acc/bank/" + docId(k, mk), { method: "PUT", body: JSON.stringify(doc) });
   }
   return months;
 }
-async function persist(mk) {
-  const b = S.banks.find(x => x.id === mk); if (!b) return;
+async function persist(id0) {
+  const b = S.banks.find(x => x.id === id0); if (!b) return;
   const { id, ...doc } = b; doc.updatedAt = Date.now();
-  await srv("acc/bank/" + mk, { method: "PUT", body: JSON.stringify(doc) });
+  await srv("acc/bank/" + id0, { method: "PUT", body: JSON.stringify(doc) });
 }
 
 /* ---------- saistīšana ar čekiem ---------- */
@@ -316,7 +350,7 @@ function matchInvoices() {
 
 /* ---------- skats ---------- */
 function monthView() {
-  const b = S.banks.find(x => x.id === S.month); if (!b) return "";
+  const b = cur(); if (!b) return "";
   const { res, used } = matchAll(), recById = new Map(S.receipts.map(r => [r.id, r])), { res: ires } = matchInvoices(), invById = new Map(S.invoices.map(i => [i.id, i]));
   const outs = b.txs.filter(t => t.amount < 0), ins = b.txs.filter(t => t.amount >= 0);
   const ign = t => !!(b.ignore || {})[t.id] || !!t.kind;
@@ -372,7 +406,7 @@ function monthView() {
 const dnum = s => Math.round(Date.parse(s + "T00:00:00Z") / 864e5), dstr = n => new Date(n * 864e5).toISOString().slice(0, 10);
 function coverage() {
   const iv = [];
-  for (const b of S.banks) {
+  for (const b of myBanks()) {
     const ps = b.periods && b.periods.length ? b.periods : b.txs.length ? [[b.txs[0].date, b.txs[b.txs.length - 1].date]] : [];
     for (const [a, z] of ps) if (a && z) iv.push([dnum(a), dnum(z)]);
   }
@@ -386,7 +420,7 @@ function coverage() {
 }
 const fmtRange = (a, z) => a === z ? fmtDate(dstr(a)) : `${fmtDate(dstr(a))} – ${fmtDate(dstr(z))}`;
 function filesView() {
-  const fl = (S.files || []).slice().sort((a, c) => (c.uploadedAt || 0) - (a.uploadedAt || 0));
+  const fl = (S.files || []).filter(f => (f.acct || "") === S.acct).slice().sort((a, c) => (c.uploadedAt || 0) - (a.uploadedAt || 0));
   if (!fl.length) return "";
   return `<div class="panel"><h2>Oriģinālie bankas izraksti</h2><p class="hint">Faili tādi, kādi tika ielādēti (bez izmaiņām).</p>
     <div class="tablewrap"><table class="list" style="min-width:480px"><tbody>${fl.map(f => `<tr><td>${esc(f.name || "izraksts")}</td><td class="num">${(f.months || []).map(monthName).join(", ")}</td><td class="num">${f.uploadedAt ? new Date(f.uploadedAt).toLocaleDateString("lv-LV") : ""}</td><td class="r"><button class="btn sm" data-bf="${esc(f.id)}">Lejupielādēt oriģinālu</button></td></tr>`).join("")}</tbody></table></div></div>`;
@@ -404,37 +438,65 @@ function coverageView() {
 function render() {
   const app = $("#app");
   if (!S.loaded) { app.innerHTML = `<section class="view"><p class="hint">Ielādē…</p></section>`; return; }
-  const months = S.banks.map(b => b.id).sort();
+  const months = myBanks().map(b => b.id.slice(0, 7)).sort(), accs = accounts(), ca = curAcct();
   app.innerHTML = `<section class="view">
-    <div class="panel up-panel"><h2>Augšupielādēt bankas izrakstu</h2>
+    ${!ACC || accs.length > 1 ? `<div class="panel"><h2>Bankas konts</h2>
+      <div class="acct-tabs">${accs.map(a => `<button type="button" class="acct${a.k === S.acct ? " on" : ""}" data-acct="${a.k}"${a.k === S.acct ? ' aria-pressed="true"' : ""}><b>${a.k === S.acct ? "✓ " : ""}${esc(a.name)}</b><small>${esc(a.iban || "konta numurs vēl nav zināms")}</small></button>`).join("")}${ACC ? "" : `<button type="button" class="acct add" data-act="add-acct">+ Pievienot kontu</button>`}</div>
+      ${accs.length > 1 ? `<p class="acct-now">Tagad atvērts: <b>${esc(ca.name)}</b>. Lai skatītu citu kontu, spied uz tā pogas augšā.</p>` : `<p class="hint">Ja uzņēmumam ir vēl viens bankas konts, spied „+ Pievienot kontu“. Katram kontam izrakstus ielādē atsevišķi.</p>`}
+      ${ACC ? "" : `<div class="row"><button class="btn sm" data-act="ren-acct">Pārdēvēt šo kontu</button>${S.acct && !months.length ? `<button class="btn sm danger" data-act="del-acct">Noņemt šo kontu</button>` : ""}</div>`}</div>` : ""}
+    <div class="panel up-panel"><h2>Augšupielādēt bankas izrakstu${accs.length > 1 ? `: ${esc(ca.name)}` : ""}</h2>
       <p class="hint">Atbalstīti CSV (piem., Swedbank) un camt.053 XML faili. Ja failā ir vairāki mēneši, izraksts tiek sadalīts pa mēnešiem; atkārtoti ielādēti ieraksti netiek dubultoti.</p>
       <div class="row"><button class="btn primary" data-act="pick">Izvēlēties izraksta failu</button></div></div>
     ${coverageView()}
     ${filesView()}
     ${months.length ? `<div class="row"><label class="row" style="gap:8px">Mēnesis <select id="m-sel">${months.map(m => `<option value="${m}"${m === S.month ? " selected" : ""}>${monthName(m)}</option>`).join("")}</select></label></div>${monthView()}`
-      : `<div class="empty">Vēl nav ielādēts neviens bankas izraksts.</div>`}
+      : `<div class="empty">${accs.length > 1 ? `Kontam „${esc(ca.name)}“ v` : "V"}ēl nav ielādēts neviens bankas izraksts.</div>`}
   </section>`;
 }
 
 /* ---------- darbības ---------- */
 async function reload() {
   const [b, r, iv] = await Promise.all([srv("acc/bank").then(x => x.json()), srv("receipts").then(x => x.json()), srv("acc/invoices").then(x => x.json())]);
-  S.banks = b; S.receipts = r; S.invoices = iv;
+  const reg = b.find(x => x.id === "konti");
+  S.reg = reg && Array.isArray(reg.list) ? reg : { list: [] }; S.banks = b.filter(x => /^\d{4}-\d{2}(_\d+)?$/.test(x.id)); S.receipts = r; S.invoices = iv;
   try { S.files = await srv("acc/bankfiles").then(x => x.ok ? x.json() : []); } catch (e) { S.files = []; }
   for (const bk of S.banks) { try { if (dedupeDoc(bk) && !ACC) await persist(bk.id); } catch (e) { console.warn("dedupe", e); } }
-  if (!S.banks.some(x => x.id === S.month)) S.month = S.banks.map(x => x.id).sort().pop() || "";
+  let k = S.loaded ? S.acct : null; if (k == null) try { k = localStorage.getItem(AKEY) || ""; } catch (e) { k = ""; }
+  setAcct(accounts().some(a => a.k === k) ? k : "");
+}
+/* Kurā kontā ielādēt: pēc IBAN failā, ja tas zināms; citādi atvērtajā kontā. Ja IBAN neatbilst atvērtajam kontam, pajautā. */
+async function targetAcct(list) {
+  const accs = accounts(), ca = curAcct(), iban = list.acc || "";
+  if (!iban) return S.acct;
+  const hit = accs.find(a => a.iban === iban);
+  if (hit) { if (hit.k !== S.acct) toast(`Šis izraksts ir no konta „${hit.name}“, ielādēju tur`); return hit.k; }
+  if (!ca.iban) { await saveReg(regList().map(a => a.k === ca.k ? { ...a, iban } : a)); return ca.k; }
+  const empty = accs.filter(a => !a.iban);
+  const v = await choose(`Šis izraksts ir no konta ${iban}, bet atvērts ir „${ca.name}“ (${ca.iban}).\nKur to ielādēt?`,
+    [...empty.map(a => ["k:" + a.k, `Ielādēt kontā „${a.name}“`, true]), ["new", "Izveidot jaunu kontu šim izrakstam", !empty.length], ["", "Atcelt"]]);
+  if (!v) return null;
+  if (v === "new") return await addAcct(iban);
+  const k = v.slice(2); await saveReg(regList().map(a => a.k === k ? { ...a, iban } : a)); return k;
+}
+async function addAcct(iban = "") {
+  const list = regList(), k = String(Math.max(1, ...list.map(a => Number(a.k) || 1)) + 1);
+  const name = ((prompt("Konta nosaukums (piem., „Swedbank 2“ vai „Krājkonts“):", `${list.length + 1}. konts`) || "").trim()) || `${list.length + 1}. konts`;
+  await saveReg([...list, { k, name, iban }]); return k;
 }
 async function loadStatement(f) {
   try {
     toast("Nolasa izrakstu…");
     const list = parseStatement(await readFileText(f), f.name);
     if (!list.length) throw new Error("Failā netika atrasts neviens maksājums");
-    const months = await saveStatement(list, f.name, list.period);
+    const k = await targetAcct(list); if (k == null) { toast("Ielāde atcelta"); return; }
+    const own = accounts().filter(a => a.iban && a.iban !== list.acc).map(a => a.iban.toLowerCase());
+    for (const t of list) if (!t.kind && own.some(i => (t.name + " " + t.desc).toLowerCase().replace(/\s+/g, "").includes(i))) t.kind = "Pārvedums starp saviem kontiem";
+    const months = await saveStatement(list, f.name, list.period, k);
     try { const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      await srv("acc/bankfiles/" + id, { method: "PUT", body: JSON.stringify({ meta: { name: f.name, size: f.size, uploadedAt: Date.now(), months, period: list.period || null }, file: await b64Blob(f) }) });
+      await srv("acc/bankfiles/" + id, { method: "PUT", body: JSON.stringify({ meta: { name: f.name, size: f.size, uploadedAt: Date.now(), months, period: list.period || null, acct: k }, file: await b64Blob(f) }) });
     } catch (e) { toast("Izraksts ielādēts, bet oriģinālo failu saglabāt neizdevās: " + e.message); }
-    await reload(); S.month = months[months.length - 1]; render();
-    toast(`Ielādēti ${list.length} ieraksti (${months.map(monthName).join(", ")})`);
+    await reload(); setAcct(k); S.month = months[months.length - 1]; render();
+    toast(`Ielādēti ${list.length} ieraksti kontā „${curAcct().name}“ (${months.map(monthName).join(", ")})`);
   } catch (err) { console.error(err); toast("Neizdevās: " + err.message); }
 }
 $("#f-bank").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) loadStatement(f); });
@@ -443,8 +505,8 @@ const xe = v => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f
 const amt2 = n => (Math.round(Math.abs(n) * 100) / 100).toFixed(2);
 const lastDay = mk => { const [y, m] = mk.split("-").map(Number); return `${mk}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
 function monthBalances(mk) {
-  const all = S.banks.flatMap(b => b.txs), start = mk + "-01", end = lastDay(mk);
-  const anchors = S.banks.map(b => b.anchor).filter(a => a && a.date <= start).sort((x, y) => y.date.localeCompare(x.date));
+  const all = myBanks().flatMap(b => b.txs), start = mk + "-01", end = lastDay(mk);
+  const anchors = myBanks().map(b => b.anchor).filter(a => a && a.date <= start).sort((x, y) => y.date.localeCompare(x.date));
   const inM = all.filter(t => t.date >= start && t.date <= end), net = inM.reduce((a, t) => a + t.amount, 0);
   if (!anchors.length) return { open: null, close: null, net };
   const an = anchors[0], before = all.filter(t => t.date >= an.date && t.date < start).reduce((a, t) => a + t.amount, 0);
@@ -453,8 +515,8 @@ function monthBalances(mk) {
 }
 function saveText(name, text, type) { saveBlob(name, new Blob([text], { type })); }
 function fidavistaXml() {
-  const b = S.banks.find(x => x.id === S.month); if (!b) return;
-  const acc = b.acc || (S.banks.find(x => x.acc) || {}).acc || "", bal = monthBalances(S.month), co = (S.settings && S.settings.name) || 'SIA "SOLIDART"', reg = (S.settings && S.settings.regNo) || "40103952422";
+  const b = cur(); if (!b) return;
+  const acc = b.acc || curAcct().iban || "", bal = monthBalances(S.month), co = (S.settings && S.settings.name) || 'SIA "SOLIDART"', reg = (S.settings && S.settings.regNo) || "40103952422";
   const ts = new Date(), p2 = n => String(n).padStart(2, "0"), stamp = `${ts.getFullYear()}${p2(ts.getMonth() + 1)}${p2(ts.getDate())}${p2(ts.getHours())}${p2(ts.getMinutes())}${p2(ts.getSeconds())}000`;
   const trx = b.txs.slice().sort((x, y) => x.date.localeCompare(y.date)).map((t, i) => {
     const d = t.amount < 0, code = t.kind === "Bankas komisija" ? "MEMD" : t.kind ? "INTR" : d ? "OUTP" : "INP", ref = (t.ref || ("T" + String(i + 1).padStart(5, "0"))).slice(0, 25);
@@ -463,11 +525,11 @@ function fidavistaXml() {
   }).join("\n");
   const ccy = (b.txs.find(t => t.cur) || {}).cur || "EUR";
   const xml = `<?xml version="1.0" encoding="UTF-8" ?>\n<FIDAVISTA xmlns="http://bankasoc.lv/fidavista/fidavista_1-2.xsd">\n<Header><Timestamp>${stamp}</Timestamp><From>${xe(co)}</From></Header>\n<Statement>\n<Period><StartDate>${S.month}-01</StartDate><EndDate>${lastDay(S.month)}</EndDate><PrepDate>${ts.getFullYear()}-${p2(ts.getMonth() + 1)}-${p2(ts.getDate())}</PrepDate></Period>\n<ClientSet><Name>${xe(co)}</Name><LegalID>${xe(reg)}</LegalID></ClientSet>\n<AccountSet><AccNo>${xe(acc || "-")}</AccNo><CcyStmt><Ccy>${xe(ccy)}</Ccy><OpenBal>${bal.open == null ? "0.00" : amt2(bal.open)}</OpenBal>${bal.close == null ? "" : `<CloseBal>${amt2(bal.close)}</CloseBal>`}\n${trx}\n</CcyStmt></AccountSet>\n</Statement>\n</FIDAVISTA>\n`;
-  saveText(`Banka_${S.month}_FiDAViSta.xml`, xml, "application/xml");
+  saveText(`Banka_${S.month}${acctTag()}_FiDAViSta.xml`, xml, "application/xml");
   toast(bal.open == null || !acc ? "FiDAViSta saglabāts, bet " + (!acc ? "konta numurs" : "sākuma atlikums") + " nav zināms (ielādē izrakstu CSV vēlreiz, lai tas tiktu saglabāts)." : "FiDAViSta fails saglabāts");
 }
 async function pdfReport() {
-  const b = S.banks.find(x => x.id === S.month); if (!b) return;
+  const b = cur(); if (!b) return;
   toast("Veido PDF…");
   try {
     if (!window.PDFLib) await loadScriptOnce("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js");
@@ -477,7 +539,7 @@ async function pdfReport() {
     const F = await doc.embedFont(fr, { subset: true }), FB = await doc.embedFont(fb, { subset: true });
     const W = 842, H = 595, M = 32, cols = [M, M + 62, M + 330, M + 430, M + 520], right = W - M;
     const { res } = matchAll(), recById = new Map(S.receipts.map(r => [r.id, r])), { res: ires } = matchInvoices(), invById = new Map(S.invoices.map(i => [i.id, i]));
-    const bal = monthBalances(S.month), acc = b.acc || (S.banks.find(x => x.id === S.month) || {}).acc || "";
+    const bal = monthBalances(S.month), acc = b.acc || curAcct().iban || "";
     const wrap = (t, f, sz, w) => { const out = []; for (const para of String(t || "").split(/\n/)) { let line = ""; for (const wd of para.split(/\s+/)) { const tryL = line ? line + " " + wd : wd; if (f.widthOfTextAtSize(tryL, sz) <= w) line = tryL; else { if (line) out.push(line); line = wd; while (f.widthOfTextAtSize(line, sz) > w && line.length > 1) { let k = line.length - 1; while (k > 1 && f.widthOfTextAtSize(line.slice(0, k), sz) > w) k--; out.push(line.slice(0, k)); line = line.slice(k); } } } out.push(line); } return out; };
     let page, y; const ink = rgb(.09, .12, .11), mute = rgb(.4, .45, .43), red = rgb(.62, .16, .21);
     const newPage = first => { page = doc.addPage([W, H]); y = H - M; if (first) return;
@@ -488,7 +550,7 @@ async function pdfReport() {
     newPage(true);
     page.drawText("Konta pārskats " + monthName(S.month), { x: M, y: y - 16, size: 16, font: FB, color: ink }); y -= 26;
     const co = (S.settings && S.settings.name) || 'SIA "SOLIDART"';
-    page.drawText(co + (acc ? " · " + acc : ""), { x: M, y: y - 10, size: 10, font: F, color: mute }); y -= 16;
+    page.drawText(co + (accounts().length > 1 ? " · " + curAcct().name : "") + (acc ? " · " + acc : ""), { x: M, y: y - 10, size: 10, font: F, color: mute }); y -= 16;
     const bl = bal.open == null ? "" : `Sākuma atlikums ${money(bal.open)} €  ·  Beigu atlikums ${money(bal.close)} €  ·  Apgrozījums ${money(bal.net)} €`;
     if (bl) { page.drawText(bl, { x: M, y: y - 10, size: 10, font: F, color: mute }); y -= 16; }
     const outs = b.txs.filter(t => t.amount < 0), miss = outs.filter(t => !res.has(t.id) && !t.kind && !(b.ignore || {})[t.id]).length;
@@ -507,11 +569,11 @@ async function pdfReport() {
       y -= h; page.drawLine({ start: { x: M, y }, end: { x: right, y }, thickness: .3, color: rgb(.8, .82, .81) });
     }
     const pages = doc.getPages(); pages.forEach((pg, i) => { const t = `${i + 1} / ${pages.length}`; pg.drawText(t, { x: right - F.widthOfTextAtSize(t, 8), y: 16, size: 8, font: F, color: mute }); });
-    saveBlob(`Banka_${S.month}_parskats.pdf`, new Blob([await doc.save()], { type: "application/pdf" })); toast("PDF saglabāts");
+    saveBlob(`Banka_${S.month}${acctTag()}_parskats.pdf`, new Blob([await doc.save()], { type: "application/pdf" })); toast("PDF saglabāts");
   } catch (e) { console.error(e); toast("PDF neizdevās izveidot: " + e.message); }
 }
 function csvReport() {
-  const b = S.banks.find(x => x.id === S.month); if (!b) return;
+  const b = cur(); if (!b) return;
   const { res } = matchAll(), recById = new Map(S.receipts.map(r => [r.id, r])), { res: ires } = matchInvoices(), invById = new Map(S.invoices.map(i => [i.id, i]));
   const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const lines = [["Datums", "Saņēmējs", "Apraksts", "Summa", "Čeks / rēķins", "Čeka veikals", "Čeka datums", "Čeka summa", "Rēķina nr."].map(q).join(";")];
@@ -522,7 +584,7 @@ function csvReport() {
     lines.push([fmtDate(t.date), t.name, t.desc, String(t.amount).replace(".", ","), st, r && r.shop ? r.shop.name : "", r ? fmtDate(r.date) : "", r && r.total != null ? String(r.total).replace(".", ",") : "", iv ? iv.number : ""].map(q).join(";"));
   }
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Banka_${S.month}_atskaite.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Banka_${S.month}${acctTag()}_atskaite.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 let LBURL = null;
 function closeLb() { const el = $("#lb"); if (el) el.remove(); if (LBURL) URL.revokeObjectURL(LBURL); LBURL = null; document.removeEventListener("keydown", lbKey); }
@@ -545,13 +607,14 @@ document.addEventListener("click", async e => {
   if (e.target.id === "lb" || e.target.closest("[data-lb]")) { closeLb(); return; }
   const so = e.target.closest("th[data-sort]"); if (so) { const k = so.dataset.sort; S.sort = { k, d: S.sort.k === k ? -S.sort.d : 1 }; render(); return; }
   const pv = e.target.closest("[data-prev]"); if (pv) { preview(pv.dataset.prev); return; }
-  const b = S.banks.find(x => x.id === S.month);
+  const ac = e.target.closest("[data-acct]"); if (ac) { setAcct(ac.dataset.acct); render(); scrollTo(0, 0); return; }
+  const b = cur();
   const dli = e.target.closest("[data-dlinv]"), uni = e.target.closest("[data-uninv]"), fdi = e.target.closest("[data-findinv]"), adi = e.target.closest("[data-addinv]");
   const vwi = e.target.closest("[data-viewinv]"); if (vwi) { const i = S.invoices.find(x => x.id === vwi.dataset.viewinv); if (i) previewPdf("Rēķins " + i.number, async () => await (await srv("acc/invoices/" + encodeURIComponent(i.id))).arrayBuffer(), `Rekins_${String(i.number).replace(/[^\\w.-]+/g, "_")}.pdf`); return; }
   if (dli) { try { await dlInvoice(dli.dataset.dlinv); } catch (err) { toast("Neizdevās: " + err.message); } return; }
   if (fdi) { findInvDialog(fdi.dataset.findinv); return; }
   if (adi) { S.addTx = adi.dataset.addinv; $("#f-inv").click(); return; }
-  if (uni) { const bk = S.banks.find(x => x.id === S.month); if (bk) { delete (bk.invLinks || {})[uni.dataset.uninv]; try { await persist(S.month); render(); } catch (err) { toast("Neizdevās: " + err.message); } } return; }
+  if (uni) { const bk = cur(); if (bk) { delete (bk.invLinks || {})[uni.dataset.uninv]; try { await persist(cur().id); render(); } catch (err) { toast("Neizdevās: " + err.message); } } return; }
   const dl = e.target.closest("[data-dl]"), ad = e.target.closest("[data-add]"), fi = e.target.closest("[data-find]"), fd = e.target.closest("[data-fd]");
   if (e.target.id === "fd") { $("#fd").remove(); return; }
   const bf = e.target.closest("[data-bf]"); if (bf) { const f = S.files.find(x => x.id === bf.dataset.bf); try { saveBlob((f && f.name) || "izraksts", await (await srv("acc/bankfiles/" + bf.dataset.bf)).blob()); } catch (err) { toast("Neizdevās: " + err.message); } return; }
@@ -563,7 +626,7 @@ document.addEventListener("click", async e => {
   }
   if (fd) {
     const el = $("#fd"), txId = el.dataset.tx, isInv = el.dataset.kind === "inv"; el.remove();
-    if (fd.dataset.fd !== "x") { const bk = S.banks.find(x => x.id === S.month); if (bk) { const key = isInv ? "invLinks" : "links"; bk[key] = bk[key] || {}; bk[key][txId] = fd.dataset.fd; try { await persist(S.month); render(); toast(isInv ? "Rēķins piesaistīts" : "Čeks piesaistīts"); } catch (err) { toast("Neizdevās: " + err.message); } } }
+    if (fd.dataset.fd !== "x") { const bk = cur(); if (bk) { const key = isInv ? "invLinks" : "links"; bk[key] = bk[key] || {}; bk[key][txId] = fd.dataset.fd; try { await persist(cur().id); render(); toast(isInv ? "Rēķins piesaistīts" : "Čeks piesaistīts"); } catch (err) { toast("Neizdevās: " + err.message); } } }
     return;
   }
   if (fi) { findDialog(fi.dataset.find); return; }
@@ -571,18 +634,21 @@ document.addEventListener("click", async e => {
   if (dl) { try { await dlReceipt(dl.dataset.tx, dl.dataset.dl); } catch (err) { toast("Neizdevās: " + err.message); } return; }
   const un = e.target.closest("[data-unlink]"), ig = e.target.closest("[data-ignore]"), ui = e.target.closest("[data-unignore]");
   try {
-    if (un && b) { delete b.links[un.dataset.unlink]; await persist(S.month); render(); return; }
-    if (ig && b) { b.ignore = b.ignore || {}; b.ignore[ig.dataset.ignore] = true; await persist(S.month); render(); return; }
-    if (ui && b) { delete b.ignore[ui.dataset.unignore]; await persist(S.month); render(); return; }
+    if (un && b) { delete b.links[un.dataset.unlink]; await persist(cur().id); render(); return; }
+    if (ig && b) { b.ignore = b.ignore || {}; b.ignore[ig.dataset.ignore] = true; await persist(cur().id); render(); return; }
+    if (ui && b) { delete b.ignore[ui.dataset.unignore]; await persist(cur().id); render(); return; }
     const act = e.target.closest("[data-act]") && e.target.closest("[data-act]").dataset.act;
     if (act === "pick") $("#f-bank").click();
+    else if (act === "add-acct" && !ACC) { const k = await addAcct(); setAcct(k); render(); toast(`Konts „${curAcct().name}“ pievienots. Tagad ielādē tā izrakstu.`); }
+    else if (act === "ren-acct" && !ACC) { const ca = curAcct(), n = (prompt("Jaunais konta nosaukums:", ca.name) || "").trim(); if (n && n !== ca.name) { await saveReg(regList().map(a => a.k === ca.k ? { ...a, name: n } : a)); render(); } }
+    else if (act === "del-acct" && !ACC && S.acct && !myBanks().length) { if (!confirm(`Noņemt kontu „${curAcct().name}“?`)) return; await saveReg(regList().filter(a => a.k !== S.acct)); setAcct(""); render(); }
     else if (act === "csv") csvReport();
     else if (act === "pdf") pdfReport();
     else if (act === "fida") fidavistaXml();
     else if (act === "zip") await zipMonth();
     else if (act === "del-month" && b && !ACC) {
-      if (!confirm(`Dzēst ${monthName(S.month)} bankas izrakstu?`)) return;
-      await srv("acc/bank/" + S.month, { method: "DELETE" }); await reload(); render();
+      if (!confirm(`Dzēst ${monthName(S.month)} bankas izrakstu (${curAcct().name})?`)) return;
+      await srv("acc/bank/" + docId(S.acct, S.month), { method: "DELETE" }); await reload(); render();
     }
   } catch (err) { toast("Neizdevās: " + err.message); }
 });
@@ -658,16 +724,16 @@ async function dlReceipt(txId, rid) {
   saveBlob(names[0].name.replace(/_1\.(jpg|pdf)$/, ".zip"), makeZip(files));
 }
 async function zipMonth() {
-  const b = S.banks.find(x => x.id === S.month); if (!b) return;
+  const b = cur(); if (!b) return;
   const { res } = matchAll(), files = []; let k = 0;
   const list = b.txs.filter(t => t.amount < 0 && res.has(t.id));
   for (const t of list) {
     toast(`Ielādē čekus ${++k}/${list.length}…`);
     const r = S.receipts.find(x => x.id === res.get(t.id).rid); if (!r) continue;
-    for (const n of rcFileNames(t, r)) files.push({ name: `Ceki_${S.month}/${n.name}`, data: new Uint8Array(await (await srv(`receipts/${n.id}/img`)).arrayBuffer()) });
+    for (const n of rcFileNames(t, r)) files.push({ name: `Ceki_${S.month}${acctTag()}/${n.name}`, data: new Uint8Array(await (await srv(`receipts/${n.id}/img`)).arrayBuffer()) });
   }
   if (!files.length) { toast("Nav čeku, ko lejupielādēt"); return; }
-  saveBlob(`Ceki_${S.month}.zip`, makeZip(files)); toast(`ZIP gatavs: ${files.length} faili`);
+  saveBlob(`Ceki_${S.month}${acctTag()}.zip`, makeZip(files)); toast(`ZIP gatavs: ${files.length} faili`);
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 function b64Blob(blob) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); }); }
@@ -702,7 +768,7 @@ async function fileToPages(file) {
   return out;
 }
 async function addReceiptFor(txId, file) {
-  const b = S.banks.find(x => x.id === S.month), t = b && b.txs.find(x => x.id === txId); if (!t) return;
+  const b = cur(), t = b && b.txs.find(x => x.id === txId); if (!t) return;
   toast("Augšupielādē čeku…");
   const pgs = await fileToPages(file), id = uid(), pages = pgs.map((p, i) => ({ id: i === 0 ? id : uid(), thumb: p.thumb }));
   const isPdfF = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name), oid = isPdfF && file.size <= 1_300_000 ? uid() : "";
@@ -711,7 +777,7 @@ async function addReceiptFor(txId, file) {
   for (let i = 0; i < pgs.length; i++) await srv(`receipts/${pages[i].id}/img` + (i ? "?r=" + id : ""), { method: "PUT", body: await b64Blob(pgs[i].big) });
   if (oid) await srv(`receipts/${oid}/img?r=${id}`, { method: "PUT", body: await b64Blob(file) });
   S.receipts.push({ ...rec, id });
-  b.links = b.links || {}; b.links[txId] = id; await persist(S.month);
+  b.links = b.links || {}; b.links[txId] = id; await persist(cur().id);
   render(); toast("Čeks pievienots un piesaistīts darījumam");
 }
 function findTxDialog(rid, q = "") {
@@ -726,7 +792,7 @@ function findTxDialog(rid, q = "") {
   const inp = $("#fd-q"); if (inp && q) { inp.focus(); inp.setSelectionRange(q.length, q.length); }
 }
 function findDialog(txId, q = "") {
-  const b = S.banks.find(x => x.id === S.month), t = b && b.txs.find(x => x.id === txId); if (!t) return;
+  const b = cur(), t = b && b.txs.find(x => x.id === txId); if (!t) return;
   let el = $("#fd"); if (!el) { el = document.createElement("div"); el.id = "fd"; document.body.appendChild(el); }
   el.dataset.tx = txId; el.dataset.kind = "rc"; const { used } = matchAll(), day = s => Date.parse((s || "1970-01-01") + "T00:00:00Z") / 864e5, ql = norm(q);
   const list = S.receipts.filter(r => !ql || norm((r.shop && r.shop.name) + " " + fmtDate(r.date) + " " + (r.total ?? "") + " " + money(r.total) + " " + (r.note || "") + " " + (r.text || "")).includes(ql))
@@ -756,18 +822,18 @@ async function dlInvoice(id) {
   saveBlob(`Rekins_${String(i.number).replace(/[^\w.-]+/g, "_")}.pdf`, await (await srv("acc/invoices/" + encodeURIComponent(id))).blob());
 }
 async function addInvoiceFor(txId, file) {
-  const b = S.banks.find(x => x.id === S.month), t = b && b.txs.find(x => x.id === txId); if (!t) return;
+  const b = cur(), t = b && b.txs.find(x => x.id === txId); if (!t) return;
   if (!(/pdf/i.test(file.type) || /\.pdf$/i.test(file.name))) { toast("Rēķinu pievieno kā PDF failu"); return; }
   const guess = (/([A-Z]{1,6}-?\d{2,}[\w\-\/]*)/i.exec(file.name) || [])[1] || (/([A-Z]{1,6}-?\d{2,}[\w\-\/]*)/i.exec(t.desc) || [])[1] || "";
   const number = (prompt("Rēķina numurs:", guess) || "").trim(); if (!number) return;
   const id = "x" + uid(), pdf = await b64Blob(file);
   await srv("acc/invoices/" + id, { method: "PUT", body: JSON.stringify({ meta: { number, date: t.date, client: t.name || "", total: t.amount, external: true }, pdf }) });
   S.invoices.push({ id, number, date: t.date, client: t.name || "", total: t.amount, external: true });
-  b.invLinks = b.invLinks || {}; b.invLinks[txId] = id; await persist(S.month);
+  b.invLinks = b.invLinks || {}; b.invLinks[txId] = id; await persist(cur().id);
   render(); toast("Rēķins pievienots un piesaistīts darījumam");
 }
 function findInvDialog(txId, q = "") {
-  const b = S.banks.find(x => x.id === S.month), t = b && b.txs.find(x => x.id === txId); if (!t) return;
+  const b = cur(), t = b && b.txs.find(x => x.id === txId); if (!t) return;
   let el = $("#fd"); if (!el) { el = document.createElement("div"); el.id = "fd"; document.body.appendChild(el); }
   el.dataset.tx = txId; el.dataset.kind = "inv"; const { used } = matchInvoices(), ql = norm(q), day = s => Date.parse((s || "1970-01-01") + "T00:00:00Z") / 864e5;
   const list = S.invoices.filter(i => !ql || norm(i.number + " " + (i.client || "") + " " + fmtDate(i.date) + " " + money(i.total)).includes(ql))

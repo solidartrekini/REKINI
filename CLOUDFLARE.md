@@ -49,3 +49,6 @@ Lapa `gramatvedis.html` (sākumlapā karte "Grāmatvedei") ļauj grāmatvedim ap
 4. Rēķinu rīkā: Mani rekvizīti → "Nosūtīt visus izrakstītos rēķinus grāmatvedim" (vienreiz; turpmāk jaunie rēķini tiek nosūtīti automātiski).
 
 Rēķinu rīkā cilne **Konta pārskats**: bankas izraksta (CSV vai camt.053 XML) ielāde, čeku saistīšana ar darījumiem, trūkstošo čeku filtrs, čeka pievienošana/meklēšana, čeku lejupielāde. Cilne "Rēķini" → "Augšupielādēt PDF" importē vecos rēķinus.
+
+## Vairāki bankas konti
+Cilnē **Konta pārskats** augšā ir lielas pogas ar kontiem. "+ Pievienot kontu" izveido nākamo kontu; katram kontam izrakstus ielādē atsevišķi. Ja CSV failā ir konta numurs (IBAN), rīks pats ieliek izrakstu pareizajā kontā, bet, ja numurs neatbilst atvērtajam kontam, pajautā. Grāmatvede redz tās pašas konta pogas (tikai skatīšanai).
