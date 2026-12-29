@@ -2,7 +2,7 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", e => {
-  let body = "Laiks ierakstīt odometra rādījumu. Atver un ieraksti kilometrus.";
+  let body = "Laiks nofotografēt odometru (auto un motocikls). Atver un uzņem foto.";
   try { const t = e.data && e.data.text(); if (t) body = t; } catch (x) {}
   e.waitUntil(self.registration.showNotification("Odometrs", { body, icon: "../icon-192.png", badge: "../icon-192.png", tag: "odo", renotify: true, data: { url: self.registration.scope } }));
 });

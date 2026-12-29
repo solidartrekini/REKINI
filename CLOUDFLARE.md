@@ -55,6 +55,6 @@ Cilnē **Konta pārskats** augšā ir lielas pogas ar kontiem. "+ Pievienot kont
 
 ## Odometrs (transportlīdzekļu kilometri)
 Lapa `/odometrs/` (sākumlapā karte "Odometrs") glabā automašīnas un motocikla odometra rādījumus serverī (D1 tabulas `odo`, `odo_img`). Prasa to pašu `APP_TOKEN`.
-- Rādījumu ievade: datums, km, piezīme, foto (nav obligāts). Kopsavilkums pa mēnešiem un CSV lejupielāde.
+- Rādījumu ievade: vispirms odometra foto (kamera atveras uzreiz), tad km no foto, datums, piezīme. Lapai piekļūst arī no čeku lapas (poga "Odometrs"). Kopsavilkums pa mēnešiem un CSV lejupielāde.
 - Atgādinājumi: Web Push. Worker katru stundu (cron `0 * * * *` failā `wrangler.jsonc`) pārbauda, vai pienācis atgādinājuma laiks (Latvijas laiks) un vai trūkst rādījuma; push atslēgas (VAPID) serveris izveido pats un glabā D1. Nekas papildus Cloudflare nav jāiestata.
 - Android: atver lapu Chrome → "Ieslēgt atgādinājumus" → Atļaut. iPhone: vispirms Safari → Kopīgot → Pievienot sākuma ekrānam, tad atver ikonu "Odometrs" un ieslēdz atgādinājumus.

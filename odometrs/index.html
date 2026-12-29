@@ -16,6 +16,7 @@
   --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; --r: 6px }
 @media (prefers-color-scheme: dark) { :root { --bg: #141917; --surface: #1c2220; --surface-2: #222a27; --line: #34403c; --ink: #e8edeb; --muted: #9aa7a2; --accent: #e0707a; --accent-ink: #1a0f10; --ok: #6fcf9f; --ok-soft: #173326; --warn: #e6b450; --warn-soft: #3a2f15; --bad: #f08a92; color-scheme: dark } }
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body) }
 .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 60px }
 .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
@@ -69,12 +70,13 @@ details.panel summary { cursor: pointer; font-weight: 600 }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; z-index: 50; max-width: calc(100% - 32px) }
 .steps { margin: 0; padding-left: 20px }
 </style></head><body>
-<div class="bar"><div class="wrap"><a href="../">← Sākums</a><h1>Odometrs</h1></div></div>
+<div class="bar"><div class="wrap"><a href="../cekus.html">← Čeki</a><h1>Odometrs</h1></div></div>
 <div class="wrap">
   <div id="msg"></div>
   <section id="notif"></section>
   <section>
-    <h2>1. Izvēlies transportlīdzekli un ieraksti kilometrus</h2>
+    <h2>Izvēlies transportlīdzekli un nofotografē odometru</h2>
+    <p class="hint">Atvērsies kamera. Nofotografē odometru, tad ieraksti kilometrus no foto un spied Saglabāt.</p>
     <div class="vehicles" id="vehicles"><p class="hint">Ielādē…</p></div>
   </section>
   <section>
@@ -91,11 +93,11 @@ details.panel summary { cursor: pointer; font-weight: 600 }
       <summary>Iestatījumi: transportlīdzekļi un atgādinājumi</summary>
       <div id="vlist" style="display:grid;gap:12px"></div>
       <div class="row"><button class="btn small" id="vadd">+ Pievienot transportlīdzekli</button></div>
-      <label class="f">Atgādināt ierakstīt rādījumu
+      <label class="f">Atgādināt nofotografēt odometru
         <select id="freq"><option value="monthEnd">katra mēneša pēdējā dienā</option><option value="weekly">katru svētdienu</option><option value="off">neatgādināt</option></select>
       </label>
       <label class="f">Cikos (Latvijas laiks)<select id="hour"></select></label>
-      <p class="hint">Ja tajā dienā rādījums netiek ierakstīts, atgādinājums atkārtojas katru dienu vēl līdz 6 dienām. Transportlīdzeklim, kuram noņemts ķeksis "Atgādināt" (piem., motocikls ziemā), atgādinājums nenāk.</p>
+      <p class="hint">Ja tajā dienā odometrs netiek nofotografēts, atgādinājums atkārtojas katru dienu vēl līdz 6 dienām. Transportlīdzeklim, kuram noņemts ķeksis "Atgādināt" (piem., motocikls ziemā), atgādinājums nenāk.</p>
       <div class="row"><button class="btn primary" id="save">Saglabāt iestatījumus</button></div>
     </details>
   </section>
@@ -103,15 +105,17 @@ details.panel summary { cursor: pointer; font-weight: 600 }
 
 <dialog id="dlg"><form method="dialog" id="rf">
   <h3 id="rt">Jauns rādījums</h3>
+  <div style="display:grid;gap:8px">
+    <b style="font-size:14px">1. Odometra foto</b>
+    <img id="rimg" class="photo" alt="Odometra foto" hidden>
+    <div class="row"><button type="button" class="btn primary" id="rphb">📷 Nofotografēt odometru</button><button type="button" class="btn small danger" id="rphx" hidden>Noņemt foto</button></div>
+    <input type="file" id="rph" accept="image/*" capture="environment" hidden>
+  </div>
+  <b style="font-size:14px">2. Kilometri no foto</b>
   <p class="hint" id="rprev"></p>
   <label class="f">Odometrs, km<input class="big" id="rkm" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="off" required></label>
   <label class="f">Datums<input id="rdate" type="date" required></label>
   <label class="f">Piezīme (nav obligāti; piem., "uzpilde", "brauciens uz objektu Rīgā")<input id="rnote" type="text" maxlength="300"></label>
-  <div class="f" style="display:grid;gap:6px;font-size:13px;color:var(--muted)">Odometra foto (nav obligāti, bet noder kā pierādījums)
-    <div class="row"><button type="button" class="btn small" id="rphb">📷 Nofotografēt odometru</button><button type="button" class="btn small danger" id="rphx" hidden>Noņemt foto</button></div>
-    <input type="file" id="rph" accept="image/*" capture="environment" hidden>
-    <img id="rimg" class="photo" alt="Odometra foto" hidden>
-  </div>
   <div class="row"><button type="button" class="btn danger" id="rdel" hidden>Dzēst</button><span style="flex:1"></span><button type="button" class="btn" id="rcancel">Atcelt</button><button type="submit" class="btn primary" id="rsave">Saglabāt</button></div>
 </form></dialog>
 
@@ -161,8 +165,8 @@ function render() {
     return '<button class="veh' + (miss.has(v.id) ? " miss" : "") + '" data-v="' + esc(v.id) + '"><b>' + esc(v.name || "Transportlīdzeklis") + (v.plate ? ' <span class="num" style="font-weight:500">' + esc(v.plate) + "</span>" : "") + '</b>' +
       '<span class="tag ' + esc(v.fuel) + '">' + FUEL[v.fuel] + '</span>' +
       (last ? '<span class="km">' + fmtKm(last.km) + ' km</span><span class="hint">Pēdējais rādījums ' + fmtD(last.date) + '</span>' : '<span class="hint">Vēl nav neviena rādījuma</span>') +
-      (miss.has(v.id) ? '<span style="color:var(--warn);font-weight:600">Vajag ierakstīt rādījumu (termiņš ' + fmtD(S.due) + ')</span>' : "") +
-      '<span class="cta">+ Ierakstīt kilometrus</span></button>';
+      (miss.has(v.id) ? '<span style="color:var(--warn);font-weight:600">Vajag nofotografēt odometru (termiņš ' + fmtD(S.due) + ')</span>' : "") +
+      '<span class="cta">📷 Nofotografēt odometru</span></button>';
   }).join("");
   document.querySelectorAll(".veh").forEach(b => b.addEventListener("click", () => openReading(b.dataset.v)));
   // vēsture
@@ -205,8 +209,9 @@ function openReading(vid, r = null) {
   $("#rimg").hidden = true; $("#rimg").removeAttribute("src"); $("#rphx").hidden = true;
   if (r && r.photo) api("/img/" + r.id).then(b => { $("#rimg").src = URL.createObjectURL(b); $("#rimg").hidden = false; $("#rphx").hidden = false; }).catch(() => {});
   $("#rdel").hidden = !r;
+  $("#rphb").textContent = "📷 Nofotografēt odometru"; $("#rphb").classList.add("primary");
   $("#dlg").showModal();
-  if (!r) setTimeout(() => $("#rkm").focus(), 50);
+  if (!r) $("#rph").click(); // uzreiz atver kameru
 }
 $("#rcancel").addEventListener("click", () => $("#dlg").close());
 $("#rphb").addEventListener("click", () => $("#rph").click());
@@ -220,6 +225,8 @@ $("#rph").addEventListener("change", async e => {
     const url = c.toDataURL("image/jpeg", 0.72);
     photoB64 = url.split(",")[1]; photoChanged = true;
     $("#rimg").src = url; $("#rimg").hidden = false; $("#rphx").hidden = false;
+    $("#rphb").textContent = "📷 Nofotografēt vēlreiz"; $("#rphb").classList.remove("primary");
+    setTimeout(() => $("#rkm").focus(), 50);
   } catch (x) { toast("Neizdevās nolasīt foto"); }
 });
 $("#rdel").addEventListener("click", async () => {
@@ -237,6 +244,7 @@ $("#rf").addEventListener("submit", async e => {
   if (prev && km < prev.km && !confirm("Ievadītais rādījums (" + fmtKm(km) + " km) ir mazāks par iepriekšējo (" + fmtKm(prev.km) + " km, " + fmtD(prev.date) + "). Vai tiešām saglabāt?")) return;
   if (next && km > next.km && !confirm("Ievadītais rādījums ir lielāks par vēlāku rādījumu (" + fmtKm(next.km) + " km, " + fmtD(next.date) + "). Vai tiešām saglabāt?")) return;
   if (prev && km - prev.km > 5000 && !confirm("Kopš " + fmtD(prev.date) + " nobraukti " + fmtKm(km - prev.km) + " km. Vai skaitlis ir pareizs?")) return;
+  if (!(photoChanged ? photoB64 : edit.r && edit.r.photo) && !confirm("Nav odometra foto. Foto ir pierādījums grāmatvedībai. Vai tiešām saglabāt bez foto?")) return;
   const id = edit.r ? edit.r.id : "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const hasPhoto = photoChanged ? !!photoB64 : !!(edit.r && edit.r.photo);
   $("#rsave").disabled = true;
@@ -306,7 +314,7 @@ async function notifUI() {
   const subn = await reg.pushManager.getSubscription();
   if (subn && Notification.permission === "granted") {
     api("/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: subn.endpoint, device: navigator.userAgent }) }).catch(() => {});
-    box.innerHTML = '<div class="note ok"><p><b>✓ Atgādinājumi šajā tālrunī ir ieslēgti.</b> ' + (when ? "Atgādinājums nāks " + when + ", ja rādījums vēl nebūs ierakstīts." : "Bet iestatījumos atgādinājumi ir izslēgti.") + '</p><div class="row"><button class="btn small" id="ntest">Nosūtīt pārbaudes paziņojumu</button><button class="btn small" id="noff">Izslēgt šajā tālrunī</button></div></div>';
+    box.innerHTML = '<div class="note ok"><p><b>✓ Atgādinājumi šajā tālrunī ir ieslēgti.</b> ' + (when ? "Atgādinājums nofotografēt odometru nāks " + when + ", ja tas vēl nebūs izdarīts." : "Bet iestatījumos atgādinājumi ir izslēgti.") + '</p><div class="row"><button class="btn small" id="ntest">Nosūtīt pārbaudes paziņojumu</button><button class="btn small" id="noff">Izslēgt šajā tālrunī</button></div></div>';
     $("#ntest").addEventListener("click", async () => { try { const r = await api("/test", { method: "POST" }); toast(r.ok ? "Nosūtīts. Paziņojumam jāparādās dažu sekunžu laikā." : "Neizdevās nosūtīt"); } catch (e) { alert(e.message); } });
     $("#noff").addEventListener("click", async () => { try { await api("/sub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: subn.endpoint }) }); await subn.unsubscribe(); } catch (e) {} notifUI(); });
     return;
