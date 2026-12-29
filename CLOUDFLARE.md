@@ -52,3 +52,9 @@ Rēķinu rīkā cilne **Konta pārskats**: bankas izraksta (CSV vai camt.053 XML
 
 ## Vairāki bankas konti
 Cilnē **Konta pārskats** augšā ir lielas pogas ar kontiem. "+ Pievienot kontu" izveido nākamo kontu; katram kontam izrakstus ielādē atsevišķi. Ja CSV failā ir konta numurs (IBAN), rīks pats ieliek izrakstu pareizajā kontā, bet, ja numurs neatbilst atvērtajam kontam, pajautā. Grāmatvede redz tās pašas konta pogas (tikai skatīšanai).
+
+## Odometrs (transportlīdzekļu kilometri)
+Lapa `/odometrs/` (sākumlapā karte "Odometrs") glabā automašīnas un motocikla odometra rādījumus serverī (D1 tabulas `odo`, `odo_img`). Prasa to pašu `APP_TOKEN`.
+- Rādījumu ievade: vispirms odometra foto (kamera atveras uzreiz), tad km no foto, datums, piezīme. Lapai piekļūst arī no čeku lapas (poga "Odometrs"). Kopsavilkums pa mēnešiem un CSV lejupielāde.
+- Atgādinājumi: Web Push. Worker katru stundu (cron `0 * * * *` failā `wrangler.jsonc`) pārbauda, vai pienācis atgādinājuma laiks (Latvijas laiks) un vai trūkst rādījuma; push atslēgas (VAPID) serveris izveido pats un glabā D1. Nekas papildus Cloudflare nav jāiestata.
+- Android: atver lapu Chrome → "Ieslēgt atgādinājumus" → Atļaut. iPhone: vispirms Safari → Kopīgot → Pievienot sākuma ekrānam, tad atver ikonu "Odometrs" un ieslēdz atgādinājumus.

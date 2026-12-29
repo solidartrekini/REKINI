@@ -19,6 +19,7 @@ async function api(request, env0, parts) {
   if (parts[0] === "receipts") return receipts(request, env, parts);
   if (parts[0] === "home") return receipts(request, env, parts, { r: "home_receipts", i: "home_imgs" }, true);
   if (parts[0] === "acc") return accountant(request, env, parts);
+  if (parts[0] === "odo") return odo(request, env, parts);
   if (!env.APP_TOKEN) return J({ error: "Nav iestatīts APP_TOKEN" }, 500);
   const tok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok || !(await eq(tok, env.APP_TOKEN))) return J({ error: "Nepareiza atslēga" }, 401);
@@ -225,7 +226,180 @@ async function accountant(request, env, parts) {
   return J({ error: "Nav atrasts" }, 404);
 }
 
+// ---- Odometrs: transportlīdzekļu odometra rādījumi + atgādinājumi (Web Push) ----
+// Tabula odo: "cfg" (transportlīdzekļi, atgādinājumu iestatījumi), "r_<id>" (rādījums), "vapid" (push atslēgas), "s_<hash>" (abonements).
+// Tabula odo_img: rādījuma foto (base64 JPEG). Visam vajag APP_TOKEN.
+const ODO_DEFAULT = {
+  vehicles: [
+    { id: "auto", name: "Automašīna", plate: "", fuel: "diesel", remind: true },
+    { id: "moto", name: "Motocikls", plate: "", fuel: "petrol", remind: true }
+  ],
+  freq: "monthEnd", hour: 9, lastSent: ""
+};
+let odoTables = false;
+async function odoInit(db) {
+  if (odoTables) return;
+  await db.exec("CREATE TABLE IF NOT EXISTS odo (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
+  await db.exec("CREATE TABLE IF NOT EXISTS odo_img (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
+  odoTables = true;
+}
+const odoGet = async (db, id) => { const r = await db.prepare("SELECT data FROM odo WHERE id = ?1").bind(id).first(); return r ? JSON.parse(r.data) : null; };
+const odoPut = (db, id, o) => db.prepare("INSERT INTO odo (id, data) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET data = ?2").bind(id, JSON.stringify(o)).run();
+const b64u = u8 => btoa(String.fromCharCode(...new Uint8Array(u8))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function vapidKeys(db) {
+  let v = await odoGet(db, "vapid");
+  if (!v) {
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    v = { jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), pub: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)) };
+    await odoPut(db, "vapid", v);
+  }
+  return v;
+}
+// Push bez satura (paziņojuma tekstu parāda odometrs/sw.js), tāpēc nav vajadzīga satura šifrēšana.
+async function sendPush(v, sub, sub0) {
+  const aud = new URL(sub.endpoint).origin;
+  const enc = o => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ typ: "JWT", alg: "ES256" }) + "." + enc({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: sub0 || "mailto:rekini@example.com" });
+  const key = await crypto.subtle.importKey("jwk", v.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
+  return fetch(sub.endpoint, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: "vapid t=" + unsigned + "." + b64u(sig) + ", k=" + v.pub } });
+}
+async function pushAll(db) {
+  const v = await vapidKeys(db);
+  const { results } = await db.prepare("SELECT id, data FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").all();
+  let ok = 0, fail = 0;
+  for (const r of results) {
+    const s = JSON.parse(r.data);
+    try {
+      const res = await sendPush(v, s, s.origin);
+      if (res.status === 404 || res.status === 410) { await db.prepare("DELETE FROM odo WHERE id = ?1").bind(r.id).run(); fail++; }
+      else if (res.ok) ok++; else fail++;
+    } catch (e) { fail++; }
+  }
+  return { ok, fail, total: results.length };
+}
+const rigaNow = (d = new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Riga", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value]));
+  return { date: p.year + "-" + p.month + "-" + p.day, hour: +p.hour };
+};
+// Pēdējais "termiņa" datums (YYYY-MM-DD) līdz šodienai ieskaitot, vai "" ja atgādinājumi izslēgti.
+function odoDue(freq, today) {
+  const d = new Date(today + "T00:00:00Z"), iso = x => x.toISOString().slice(0, 10);
+  if (freq === "weekly") { d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return iso(d); }           // svētdiena
+  if (freq === "monthEnd") {
+    const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+    return iso(end) === today ? today : iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0)));
+  }
+  return "";
+}
+// Kuriem transportlīdzekļiem trūkst rādījuma kopš termiņa (rāda arī lapa).
+function odoMissing(cfg, readings, today) {
+  const due = odoDue(cfg.freq, today);
+  if (!due) return { due, missing: [] };
+  const daysSince = (Date.parse(today) - Date.parse(due)) / 864e5;
+  if (daysSince > 6) return { due, missing: [] };
+  return { due, missing: cfg.vehicles.filter(v => v.remind && !readings.some(r => r.v === v.id && r.date >= due)).map(v => v.id) };
+}
+async function odoReadings(db) {
+  const { results } = await db.prepare("SELECT id, data FROM odo WHERE id LIKE 'r\\_%' ESCAPE '\\'").all();
+  return results.map(r => JSON.parse(r.data));
+}
+async function odoCron(env0) {
+  const db = env0.DB || env0[Object.keys(env0).find(k => k.toLowerCase() === "db")];
+  if (!db) return;
+  await odoInit(db);
+  const cfg = { ...ODO_DEFAULT, ...(await odoGet(db, "cfg") || {}) };
+  const now = rigaNow();
+  if (now.hour !== (Number(cfg.hour) || 9) || cfg.lastSent === now.date) return;
+  const { missing } = odoMissing(cfg, await odoReadings(db), now.date);
+  if (!missing.length) return;
+  await odoPut(db, "cfg", { ...cfg, lastSent: now.date });
+  await pushAll(db);
+}
+
+async function odo(request, env, parts) {
+  if (!env.APP_TOKEN) return J({ error: "Nav iestatīts APP_TOKEN" }, 500);
+  const tok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!tok || !(await eq(tok, env.APP_TOKEN))) return J({ error: "Nepareiza atslēga" }, 401);
+  const db = env.DB, m = request.method, sub = parts[1], id = parts[2];
+  await odoInit(db);
+  const body = async (max = 200_000) => { const t = await request.text(); if (t.length > max) throw new Error("Par lielu"); return JSON.parse(t); };
+  try {
+    if (!sub && m === "GET") {
+      const cfg = { ...ODO_DEFAULT, ...(await odoGet(db, "cfg") || {}) };
+      const readings = await odoReadings(db);
+      const v = await vapidKeys(db);
+      const subs = (await db.prepare("SELECT COUNT(*) AS n FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").first()).n;
+      const today = rigaNow().date;
+      return J({ cfg, readings, vapid: v.pub, subs, today, ...odoMissing(cfg, readings, today) });
+    }
+    if (sub === "cfg" && m === "PUT") {
+      const b = await body();
+      if (!b || !Array.isArray(b.vehicles) || !b.vehicles.length) return J({ error: "Nav transportlīdzekļu" }, 400);
+      const old = await odoGet(db, "cfg") || {};
+      const cfg = {
+        vehicles: b.vehicles.slice(0, 10).map(v => ({ id: String(v.id).replace(/[^\w-]/g, "").slice(0, 20) || "v" + Date.now(), name: String(v.name || "").slice(0, 60), plate: String(v.plate || "").slice(0, 20), fuel: v.fuel === "petrol" ? "petrol" : v.fuel === "diesel" ? "diesel" : "other", remind: !!v.remind })),
+        freq: ["monthEnd", "weekly", "off"].includes(b.freq) ? b.freq : "monthEnd",
+        hour: Math.min(22, Math.max(6, parseInt(b.hour) || 9)),
+        lastSent: old.lastSent || ""
+      };
+      await odoPut(db, "cfg", cfg);
+      return J({ ok: true, cfg });
+    }
+    if (sub === "r" && id && /^[\w-]{6,64}$/.test(id)) {
+      if (m === "PUT") {
+        const b = await body();
+        const km = Number(b.km);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "") || !Number.isFinite(km) || km < 0 || km > 9_999_999 || !b.v) return J({ error: "Nepilnīgs ieraksts" }, 400);
+        const old = await odoGet(db, "r_" + id);
+        const r = { id, v: String(b.v).slice(0, 20), date: b.date, km: Math.round(km), note: String(b.note || "").slice(0, 300), photo: !!b.photo, createdAt: old ? old.createdAt : Date.now() };
+        if (old) r.editedAt = Date.now();
+        await odoPut(db, "r_" + id, r);
+        return J({ ok: true, r });
+      }
+      if (m === "DELETE") {
+        await db.prepare("DELETE FROM odo WHERE id = ?1").bind("r_" + id).run();
+        await db.prepare("DELETE FROM odo_img WHERE id = ?1").bind(id).run();
+        return J({ ok: true });
+      }
+    }
+    if (sub === "img" && id && /^[\w-]{6,64}$/.test(id)) {
+      if (m === "PUT") {
+        const b64 = (await request.text()).trim();
+        if (!b64 || b64.length > 1_900_000 || !B64.test(b64)) return J({ error: "Nederīga vai pārāk liela bilde" }, 413);
+        await db.prepare("INSERT INTO odo_img (id, data) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET data = ?2").bind(id, b64).run();
+        return J({ ok: true });
+      }
+      if (m === "GET") {
+        const r = await db.prepare("SELECT data FROM odo_img WHERE id = ?1").bind(id).first();
+        if (!r) return J({ error: "Nav atrasts" }, 404);
+        const bin = atob(r.data), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return new Response(u8, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+      }
+      if (m === "DELETE") { await db.prepare("DELETE FROM odo_img WHERE id = ?1").bind(id).run(); return J({ ok: true }); }
+    }
+    if (sub === "sub" && m === "POST") {
+      const b = await body(5000);
+      if (!b || typeof b.endpoint !== "string" || !/^https:\/\//.test(b.endpoint)) return J({ error: "Nederīgs abonements" }, 400);
+      const h = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.endpoint))).slice(0, 32);
+      await odoPut(db, "s_" + h, { endpoint: b.endpoint, origin: new URL(request.url).origin, device: String(b.device || "").slice(0, 80), at: Date.now() });
+      return J({ ok: true });
+    }
+    if (sub === "sub" && m === "DELETE") {
+      const b = await body(5000);
+      const h = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(b.endpoint || "")))).slice(0, 32);
+      await db.prepare("DELETE FROM odo WHERE id = ?1").bind("s_" + h).run();
+      return J({ ok: true });
+    }
+    if (sub === "test" && m === "POST") return J({ ok: true, ...(await pushAll(db)) });
+  } catch (e) { return J({ error: String(e.message || e) }, 400); }
+  return J({ error: "Nav atrasts" }, 404);
+}
+
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(odoCron(env)); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) return api(request, env, url.pathname.slice(5).split("/").filter(Boolean).map(decodeURIComponent));

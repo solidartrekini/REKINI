@@ -477,6 +477,7 @@ function listView() {
       <button class="btn big" data-act="file">Augšupielādēt bildi vai PDF</button>
       ${ADMIN ? `<button class="btn big" data-act="zipin">Pievienot .zip</button>` : ""}
     </div>
+    ${HOME ? "" : `<div class="row"><a class="btn big" href="odometrs/" target="_top" style="text-decoration:none">🚗 Odometrs: nofotografēt auto un motocikla odometru</a></div>`}
     ${S.busy ? `<p class="hint">${esc(S.busy)}</p>` : ""}
     ${OCR.busy ? `<p class="hint">Atpazīst tekstu čekiem (${OCR.busy})… Pirmoreiz tiek ielādēti valodas dati, tas var aizņemt kādu brīdi.</p>` : ""}`}
     ${ADMIN ? "" : `<p class="hint">${HOME ? "Mājas čeki: šeit var tikai pievienot. Saraksts ir rēķinu rīkā, cilnē “Mājas čeki”." : "Šeit var tikai pievienot čekus. Saglabātie čeki, meklēšana un arhīvs ir rēķinu rīkā."}</p>`}
