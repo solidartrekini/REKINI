@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="lv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Odometrs</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Odometrs">
+<meta name="theme-color" content="#9e2a35">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root { --bg: #eef0ef; --surface: #fff; --surface-2: #f6f7f6; --line: #d6dbd9; --ink: #18201e; --muted: #5d6965; --accent: #9e2a35; --accent-ink: #fff; --ok: #1f6d4c; --ok-soft: #e1f1e9; --warn: #8a5a00; --warn-soft: #fbf0d8; --bad: #a3242f;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; --r: 6px }
+@media (prefers-color-scheme: dark) { :root { --bg: #141917; --surface: #1c2220; --surface-2: #222a27; --line: #34403c; --ink: #e8edeb; --muted: #9aa7a2; --accent: #e0707a; --accent-ink: #1a0f10; --ok: #6fcf9f; --ok-soft: #173326; --warn: #e6b450; --warn-soft: #3a2f15; --bad: #f08a92; color-scheme: dark } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body) }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 60px }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
+.bar .wrap { display: flex; align-items: center; gap: 14px; padding-block: 12px }
+.bar h1 { margin: 0; font-size: 19px }
+.bar a { color: var(--muted); text-decoration: none; font-size: 14px }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+h2 { font-size: 16px; margin: 0 }
+section { margin-top: 20px; display: grid; gap: 12px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px }
+.note { border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px }
+.note.warn { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn) }
+.note.ok { background: var(--ok-soft); border: 1px solid var(--ok) }
+.note p { margin: 0 }
+.hint { color: var(--muted); font-size: 13px; margin: 0 }
+button, input, select, textarea { font: inherit; color: inherit }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); padding: 10px 16px; border-radius: var(--r); cursor: pointer; font-weight: 500 }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.btn.danger { color: var(--bad) }
+.btn.small { padding: 5px 10px; font-size: 13px }
+.btn:disabled { opacity: .5 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.vehicles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px }
+.veh { text-align: left; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: 16px; cursor: pointer; display: grid; gap: 4px }
+.veh:hover { border-color: var(--accent) }
+.veh b { font-size: 18px }
+.veh .km { font: 600 22px var(--f-mono) }
+.veh .cta { color: var(--accent); font-weight: 600; margin-top: 6px }
+.veh.miss { border-color: var(--warn) }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; width: fit-content }
+.tag.diesel { color: #5b4a00 } .tag.petrol { color: #1f6d4c } .tag.other { color: var(--muted) }
+@media (prefers-color-scheme: dark) { .tag.diesel { color: #e6c450 } .tag.petrol { color: #6fcf9f } }
+label.f { display: grid; gap: 4px; font-size: 13px; color: var(--muted) }
+input[type=text], input[type=date], input[type=number], select, textarea { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; font-size: 16px; color: var(--ink) }
+input.big { font: 600 24px var(--f-mono); padding: 12px }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px }
+table { width: 100%; border-collapse: collapse; font-size: 14px }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap }
+th { font-size: 12px; color: var(--muted); font-weight: 500 }
+td.r, th.r { text-align: right }
+tr:last-child td { border-bottom: 0 }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(480px, calc(100% - 24px)); background: var(--surface); color: var(--ink) }
+dialog::backdrop { background: rgba(0,0,0,.5) }
+dialog form { padding: 18px; display: grid; gap: 14px }
+dialog h3 { margin: 0; font-size: 18px }
+details.panel summary { cursor: pointer; font-weight: 600 }
+.vrow { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 8px; align-items: end }
+@media (max-width: 560px) { .vrow { grid-template-columns: 1fr 1fr } }
+.photo { max-width: 100%; max-height: 220px; border-radius: 8px; border: 1px solid var(--line) }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; z-index: 50; max-width: calc(100% - 32px) }
+.steps { margin: 0; padding-left: 20px }
+</style></head><body>
+<div class="bar"><div class="wrap"><a href="../">← Sākums</a><h1>Odometrs</h1></div></div>
+<div class="wrap">
+  <div id="msg"></div>
+  <section id="notif"></section>
+  <section>
+    <h2>1. Izvēlies transportlīdzekli un ieraksti kilometrus</h2>
+    <div class="vehicles" id="vehicles"><p class="hint">Ielādē…</p></div>
+  </section>
+  <section>
+    <div class="row"><h2>Nobraukums pa mēnešiem</h2><span style="flex:1"></span><button class="btn small" id="csv">Lejupielādēt (CSV)</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Mēnesis</th><th>Transportlīdzeklis</th><th class="r">Sākumā, km</th><th class="r">Beigās, km</th><th class="r">Nobraukts, km</th></tr></thead><tbody id="months"></tbody></table></div>
+    <p class="hint">"Sākumā" ir iepriekšējā mēneša pēdējais rādījums (ja tāda nav, šī mēneša pirmais).</p>
+  </section>
+  <section>
+    <div class="row"><h2>Visi rādījumi</h2><span style="flex:1"></span><select id="hv" style="width:auto"></select></div>
+    <div class="tablewrap"><table><thead><tr><th>Datums</th><th>Transportlīdzeklis</th><th class="r">Odometrs, km</th><th class="r">+ km</th><th>Piezīme</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
+  </section>
+  <section>
+    <details class="panel" id="setp">
+      <summary>Iestatījumi: transportlīdzekļi un atgādinājumi</summary>
+      <div id="vlist" style="display:grid;gap:12px"></div>
+      <div class="row"><button class="btn small" id="vadd">+ Pievienot transportlīdzekli</button></div>
+      <label class="f">Atgādināt ierakstīt rādījumu
+        <select id="freq"><option value="monthEnd">katra mēneša pēdējā dienā</option><option value="weekly">katru svētdienu</option><option value="off">neatgādināt</option></select>
+      </label>
+      <label class="f">Cikos (Latvijas laiks)<select id="hour"></select></label>
+      <p class="hint">Ja tajā dienā rādījums netiek ierakstīts, atgādinājums atkārtojas katru dienu vēl līdz 6 dienām. Transportlīdzeklim, kuram noņemts ķeksis "Atgādināt" (piem., motocikls ziemā), atgādinājums nenāk.</p>
+      <div class="row"><button class="btn primary" id="save">Saglabāt iestatījumus</button></div>
+    </details>
+  </section>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="rf">
+  <h3 id="rt">Jauns rādījums</h3>
+  <p class="hint" id="rprev"></p>
+  <label class="f">Odometrs, km<input class="big" id="rkm" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="off" required></label>
+  <label class="f">Datums<input id="rdate" type="date" required></label>
+  <label class="f">Piezīme (nav obligāti; piem., "uzpilde", "brauciens uz objektu Rīgā")<input id="rnote" type="text" maxlength="300"></label>
+  <div class="f" style="display:grid;gap:6px;font-size:13px;color:var(--muted)">Odometra foto (nav obligāti, bet noder kā pierādījums)
+    <div class="row"><button type="button" class="btn small" id="rphb">📷 Nofotografēt odometru</button><button type="button" class="btn small danger" id="rphx" hidden>Noņemt foto</button></div>
+    <input type="file" id="rph" accept="image/*" capture="environment" hidden>
+    <img id="rimg" class="photo" alt="Odometra foto" hidden>
+  </div>
+  <div class="row"><button type="button" class="btn danger" id="rdel" hidden>Dzēst</button><span style="flex:1"></span><button type="button" class="btn" id="rcancel">Atcelt</button><button type="submit" class="btn primary" id="rsave">Saglabāt</button></div>
+</form></dialog>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const FUEL = { diesel: "Dīzelis", petrol: "Benzīns", other: "Cits" };
+const fmtKm = n => Number(n).toLocaleString("lv-LV").replace(/\u00a0/g, " ");
+const fmtD = d => d ? d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4) : "";
+const MONTHS = ["janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnijs", "jūlijs", "augusts", "septembris", "oktobris", "novembris", "decembris"];
+const TOKEN_KEY = "rr-token";
+let S = null; // {cfg, readings, vapid, subs, today, due, missing}
+
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
+function askToken() {
+  return new Promise(res => {
+    const o = document.createElement("dialog");
+    o.innerHTML = '<form method="dialog"><h3>Piekļuves atslēga</h3><p class="hint">Ievadi rēķinu rīka atslēgu (to pašu, ko lieto rēķinu rīkā; APP_TOKEN no Cloudflare). Šis tālrunis to atcerēsies.</p><input type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"><div class="row"><span style="flex:1"></span><button class="btn primary">Labi</button></div></form>';
+    document.body.appendChild(o); o.showModal();
+    o.addEventListener("close", () => { const v = o.querySelector("input").value.replace(/[\s\u200b-\u200d\ufeff]/g, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, ""); o.remove(); res(v); });
+  });
+}
+async function api(path, opt = {}, retry = true) {
+  let t = ""; try { t = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) {}
+  if (!t) { t = await askToken(); if (!t) throw new Error("Nav ievadīta atslēga"); try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+  const r = await fetch("../api/odo" + path, { ...opt, headers: { Authorization: "Bearer " + t, ...(opt.headers || {}) } });
+  if (r.status === 401) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} if (retry) return api(path, opt, false); throw new Error("Nepareiza piekļuves atslēga"); }
+  if (!r.ok) { let m = "Servera kļūda " + r.status; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+  return (r.headers.get("Content-Type") || "").includes("json") ? r.json() : r.blob();
+}
+const putJ = (path, o) => api(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
+
+async function load() {
+  try { S = await api(""); }
+  catch (e) { $("#msg").innerHTML = '<div class="note warn" style="margin-top:16px"><p><b>Neizdevās ielādēt.</b> ' + esc(e.message) + '</p><div class="row"><button class="btn" onclick="location.reload()">Mēģināt vēlreiz</button></div></div>'; return; }
+  $("#msg").innerHTML = "";
+  render(); notifUI();
+}
+const vById = id => S.cfg.vehicles.find(v => v.id === id);
+const sorted = vid => S.readings.filter(r => r.v === vid).sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
+
+function render() {
+  const miss = new Set(S.missing || []);
+  $("#vehicles").innerHTML = S.cfg.vehicles.map(v => {
+    const rs = sorted(v.id), last = rs[rs.length - 1];
+    return '<button class="veh' + (miss.has(v.id) ? " miss" : "") + '" data-v="' + esc(v.id) + '"><b>' + esc(v.name || "Transportlīdzeklis") + (v.plate ? ' <span class="num" style="font-weight:500">' + esc(v.plate) + "</span>" : "") + '</b>' +
+      '<span class="tag ' + esc(v.fuel) + '">' + FUEL[v.fuel] + '</span>' +
+      (last ? '<span class="km">' + fmtKm(last.km) + ' km</span><span class="hint">Pēdējais rādījums ' + fmtD(last.date) + '</span>' : '<span class="hint">Vēl nav neviena rādījuma</span>') +
+      (miss.has(v.id) ? '<span style="color:var(--warn);font-weight:600">Vajag ierakstīt rādījumu (termiņš ' + fmtD(S.due) + ')</span>' : "") +
+      '<span class="cta">+ Ierakstīt kilometrus</span></button>';
+  }).join("");
+  document.querySelectorAll(".veh").forEach(b => b.addEventListener("click", () => openReading(b.dataset.v)));
+  // vēsture
+  const hv = $("#hv"), cur = hv.value;
+  hv.innerHTML = '<option value="">Visi</option>' + S.cfg.vehicles.map(v => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
+  hv.value = cur;
+  const diff = {};
+  for (const v of S.cfg.vehicles) { const rs = sorted(v.id); rs.forEach((r, i) => { diff[r.id] = i ? r.km - rs[i - 1].km : null; }); }
+  const all = S.readings.filter(r => !hv.value || r.v === hv.value).sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km);
+  $("#hist").innerHTML = all.length ? all.map(r => '<tr><td>' + fmtD(r.date) + '</td><td>' + esc((vById(r.v) || {}).name || r.v) + '</td><td class="r num">' + fmtKm(r.km) + '</td><td class="r num"' + (diff[r.id] < 0 ? ' style="color:var(--bad)"' : "") + '>' + (diff[r.id] == null ? "" : (diff[r.id] >= 0 ? "+" : "") + fmtKm(diff[r.id])) + '</td><td style="white-space:normal">' + (r.photo ? "📷 " : "") + esc(r.note) + '</td><td><button class="btn small" data-e="' + esc(r.id) + '">Labot</button></td></tr>').join("")
+    : '<tr><td colspan="6" class="hint">Nav rādījumu.</td></tr>';
+  document.querySelectorAll("[data-e]").forEach(b => b.addEventListener("click", () => { const r = S.readings.find(x => x.id === b.dataset.e); openReading(r.v, r); }));
+  // mēneši
+  $("#months").innerHTML = monthRows().map(m => '<tr><td>' + m.label + '</td><td>' + esc(m.name) + '</td><td class="r num">' + fmtKm(m.start) + '</td><td class="r num">' + fmtKm(m.end) + '</td><td class="r num"><b>' + fmtKm(m.end - m.start) + '</b></td></tr>').join("") || '<tr><td colspan="5" class="hint">Kad būs vismaz viens rādījums, šeit parādīsies nobraukums.</td></tr>';
+  settingsUI();
+}
+function monthRows() {
+  const out = [];
+  for (const v of S.cfg.vehicles) {
+    const rs = sorted(v.id); if (!rs.length) continue;
+    const months = [...new Set(rs.map(r => r.date.slice(0, 7)))];
+    for (const ym of months) {
+      const inM = rs.filter(r => r.date.slice(0, 7) === ym), before = rs.filter(r => r.date.slice(0, 7) < ym);
+      const start = before.length ? before[before.length - 1].km : inM[0].km, end = inM[inM.length - 1].km;
+      out.push({ ym, label: ym.slice(0, 4) + ". " + MONTHS[+ym.slice(5) - 1], name: v.name + (v.plate ? " (" + v.plate + ")" : ""), fuel: FUEL[v.fuel], start, end });
+    }
+  }
+  return out.sort((a, b) => b.ym.localeCompare(a.ym) || a.name.localeCompare(b.name));
+}
+
+/* ---------- rādījuma ievade ---------- */
+let edit = null, photoB64 = null, photoChanged = false;
+function openReading(vid, r = null) {
+  const v = vById(vid); edit = { vid, r };
+  photoB64 = null; photoChanged = false;
+  $("#rt").textContent = (r ? "Labot rādījumu: " : "Jauns rādījums: ") + v.name;
+  const rs = sorted(vid).filter(x => !r || x.id !== r.id), last = rs[rs.length - 1];
+  $("#rprev").textContent = last ? "Iepriekšējais: " + fmtKm(last.km) + " km (" + fmtD(last.date) + ")" : "Šim transportlīdzeklim vēl nav rādījumu.";
+  $("#rkm").value = r ? r.km : ""; $("#rdate").value = r ? r.date : S.today; $("#rnote").value = r ? r.note : "";
+  $("#rimg").hidden = true; $("#rimg").removeAttribute("src"); $("#rphx").hidden = true;
+  if (r && r.photo) api("/img/" + r.id).then(b => { $("#rimg").src = URL.createObjectURL(b); $("#rimg").hidden = false; $("#rphx").hidden = false; }).catch(() => {});
+  $("#rdel").hidden = !r;
+  $("#dlg").showModal();
+  if (!r) setTimeout(() => $("#rkm").focus(), 50);
+}
+$("#rcancel").addEventListener("click", () => $("#dlg").close());
+$("#rphb").addEventListener("click", () => $("#rph").click());
+$("#rphx").addEventListener("click", () => { photoB64 = null; photoChanged = true; $("#rimg").hidden = true; $("#rphx").hidden = true; });
+$("#rph").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/jpeg", 0.72);
+    photoB64 = url.split(",")[1]; photoChanged = true;
+    $("#rimg").src = url; $("#rimg").hidden = false; $("#rphx").hidden = false;
+  } catch (x) { toast("Neizdevās nolasīt foto"); }
+});
+$("#rdel").addEventListener("click", async () => {
+  if (!edit.r || !confirm("Dzēst šo rādījumu?")) return;
+  try { await api("/r/" + edit.r.id, { method: "DELETE" }); S.readings = S.readings.filter(x => x.id !== edit.r.id); $("#dlg").close(); await load(); toast("Dzēsts"); } catch (e) { alert(e.message); }
+});
+$("#rf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const km = parseInt($("#rkm").value.replace(/\D/g, ""), 10), date = $("#rdate").value;
+  if (!Number.isFinite(km)) { alert("Ieraksti kilometrus (tikai ciparus)."); return; }
+  if (!date) { alert("Izvēlies datumu."); return; }
+  if (date > S.today) { alert("Datums nevar būt nākotnē."); return; }
+  const rs = sorted(edit.vid).filter(x => !edit.r || x.id !== edit.r.id);
+  const prev = [...rs].reverse().find(x => x.date <= date), next = rs.find(x => x.date > date);
+  if (prev && km < prev.km && !confirm("Ievadītais rādījums (" + fmtKm(km) + " km) ir mazāks par iepriekšējo (" + fmtKm(prev.km) + " km, " + fmtD(prev.date) + "). Vai tiešām saglabāt?")) return;
+  if (next && km > next.km && !confirm("Ievadītais rādījums ir lielāks par vēlāku rādījumu (" + fmtKm(next.km) + " km, " + fmtD(next.date) + "). Vai tiešām saglabāt?")) return;
+  if (prev && km - prev.km > 5000 && !confirm("Kopš " + fmtD(prev.date) + " nobraukti " + fmtKm(km - prev.km) + " km. Vai skaitlis ir pareizs?")) return;
+  const id = edit.r ? edit.r.id : "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const hasPhoto = photoChanged ? !!photoB64 : !!(edit.r && edit.r.photo);
+  $("#rsave").disabled = true;
+  try {
+    if (photoChanged && photoB64) await api("/img/" + id, { method: "PUT", body: photoB64 });
+    if (photoChanged && !photoB64 && edit.r && edit.r.photo) await api("/img/" + id, { method: "DELETE" });
+    await putJ("/r/" + id, { v: edit.vid, date, km, note: $("#rnote").value.trim(), photo: hasPhoto });
+    $("#dlg").close(); await load(); toast("Saglabāts: " + fmtKm(km) + " km");
+  } catch (x) { alert("Neizdevās saglabāt: " + x.message); }
+  finally { $("#rsave").disabled = false; }
+});
+
+/* ---------- CSV ---------- */
+$("#csv").addEventListener("click", () => {
+  const q = s => '"' + String(s ?? "").replace(/"/g, '""') + '"';
+  const lines = ["Mēnesis;Transportlīdzeklis;Degviela;Sākumā km;Beigās km;Nobraukts km"];
+  for (const m of monthRows().reverse()) lines.push([m.ym, q(m.name), m.fuel, m.start, m.end, m.end - m.start].join(";"));
+  lines.push("", "Datums;Transportlīdzeklis;Valsts numurs;Degviela;Odometrs km;Piezīme;Foto");
+  for (const r of [...S.readings].sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km)) { const v = vById(r.v) || {}; lines.push([fmtD(r.date), q(v.name || r.v), q(v.plate), FUEL[v.fuel] || "", r.km, q(r.note), r.photo ? "jā" : ""].join(";")); }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = "odometrs-" + S.today + ".csv"; a.click();
+});
+
+/* ---------- iestatījumi ---------- */
+let draft = null;
+function settingsUI() {
+  if (!draft || !$("#setp").open) draft = JSON.parse(JSON.stringify(S.cfg));
+  $("#vlist").innerHTML = draft.vehicles.map((v, i) => '<div class="vrow" data-i="' + i + '">' +
+    '<label class="f">Nosaukums<input type="text" data-k="name" value="' + esc(v.name) + '"></label>' +
+    '<label class="f">Valsts numurs<input type="text" data-k="plate" value="' + esc(v.plate) + '" autocapitalize="characters"></label>' +
+    '<label class="f">Degviela<select data-k="fuel"><option value="diesel">Dīzelis</option><option value="petrol">Benzīns</option><option value="other">Cits</option></select></label>' +
+    '<label class="f" style="flex-direction:row;display:flex;gap:6px;align-items:center;padding-bottom:10px"><input type="checkbox" data-k="remind"' + (v.remind ? " checked" : "") + '> Atgādināt</label></div>').join("");
+  $("#vlist").querySelectorAll(".vrow").forEach(row => {
+    const v = draft.vehicles[row.dataset.i];
+    row.querySelector("select").value = v.fuel;
+    row.querySelectorAll("[data-k]").forEach(inp => inp.addEventListener("input", () => { v[inp.dataset.k] = inp.type === "checkbox" ? inp.checked : inp.value; }));
+    row.querySelector("[type=checkbox]").addEventListener("change", e => { v.remind = e.target.checked; });
+  });
+  $("#freq").value = draft.freq;
+  if (!$("#hour").options.length) for (let h = 6; h <= 22; h++) $("#hour").add(new Option(String(h).padStart(2, "0") + ":00", h));
+  $("#hour").value = draft.hour;
+}
+$("#vadd").addEventListener("click", () => { draft.vehicles.push({ id: "v" + Date.now().toString(36), name: "", plate: "", fuel: "petrol", remind: true }); settingsUI(); });
+$("#freq").addEventListener("change", e => { draft.freq = e.target.value; });
+$("#hour").addEventListener("change", e => { draft.hour = +e.target.value; });
+$("#save").addEventListener("click", async () => {
+  if (draft.vehicles.some(v => !v.name.trim())) { alert("Katram transportlīdzeklim ieraksti nosaukumu."); return; }
+  try { await putJ("/cfg", draft); draft = null; $("#setp").open = false; await load(); toast("Iestatījumi saglabāti"); } catch (e) { alert(e.message); }
+});
+
+/* ---------- paziņojumi ---------- */
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const u8key = b => { const s = atob(b.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - b.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+let reg = null;
+async function notifUI() {
+  const box = $("#notif"), freqTxt = { monthEnd: "katra mēneša pēdējā dienā", weekly: "katru svētdienu", off: "" }[S.cfg.freq];
+  const when = freqTxt ? freqTxt + " plkst. " + String(S.cfg.hour).padStart(2, "0") + ":00" : "";
+  if (isIOS && !standalone) {
+    box.innerHTML = '<div class="note warn"><p><b>Lai iPhone rādītu atgādinājumus, vispirms pievieno šo lapu sākuma ekrānam:</b></p><ol class="steps"><li>Safari apakšā spied pogu <b>Kopīgot</b> (kvadrāts ar bultiņu uz augšu).</li><li>Izvēlies <b>Pievienot sākuma ekrānam</b> (Add to Home Screen) → <b>Pievienot</b>.</li><li>Aizver Safari un atver jauno ikonu <b>Odometrs</b> sākuma ekrānā.</li><li>Tur spied <b>Ieslēgt atgādinājumus</b>.</li></ol></div>';
+    return;
+  }
+  if (!pushOK) { box.innerHTML = '<div class="note warn"><p>Šis pārlūks neatbalsta atgādinājumus. Telefonā atver lapu Chrome (Android) vai Safari (iPhone).</p></div>'; return; }
+  try { reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready; } catch (e) { box.innerHTML = '<div class="note warn"><p>Neizdevās ieslēgt atgādinājumu funkciju: ' + esc(e.message) + '</p></div>'; return; }
+  const subn = await reg.pushManager.getSubscription();
+  if (subn && Notification.permission === "granted") {
+    api("/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: subn.endpoint, device: navigator.userAgent }) }).catch(() => {});
+    box.innerHTML = '<div class="note ok"><p><b>✓ Atgādinājumi šajā tālrunī ir ieslēgti.</b> ' + (when ? "Atgādinājums nāks " + when + ", ja rādījums vēl nebūs ierakstīts." : "Bet iestatījumos atgādinājumi ir izslēgti.") + '</p><div class="row"><button class="btn small" id="ntest">Nosūtīt pārbaudes paziņojumu</button><button class="btn small" id="noff">Izslēgt šajā tālrunī</button></div></div>';
+    $("#ntest").addEventListener("click", async () => { try { const r = await api("/test", { method: "POST" }); toast(r.ok ? "Nosūtīts. Paziņojumam jāparādās dažu sekunžu laikā." : "Neizdevās nosūtīt"); } catch (e) { alert(e.message); } });
+    $("#noff").addEventListener("click", async () => { try { await api("/sub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: subn.endpoint }) }); await subn.unsubscribe(); } catch (e) {} notifUI(); });
+    return;
+  }
+  if (Notification.permission === "denied") {
+    box.innerHTML = '<div class="note warn"><p><b>Paziņojumi šai lapai ir bloķēti.</b> ' + (isIOS ? "Atver iPhone <b>Iestatījumi → Paziņojumi → Odometrs</b> un ieslēdz <b>Atļaut paziņojumus</b>. Tad atver lapu no jauna." : "Chrome adreses joslā spied ikonu pa kreisi no adreses → <b>Atļaujas</b> (Permissions) → <b>Paziņojumi</b> → <b>Atļaut</b>. Tad pārlādē lapu.") + '</p></div>';
+    return;
+  }
+  box.innerHTML = '<div class="note warn"><p><b>Atgādinājumi vēl nav ieslēgti.</b> Spied pogu un, kad tālrunis jautās, izvēlies <b>Atļaut</b>.</p><div class="row"><button class="btn primary" id="non">🔔 Ieslēgt atgādinājumus</button></div>' + (!standalone && !isIOS ? '<p class="hint">Ieteikums: Chrome izvēlnē (trīs punkti) izvēlies <b>Pievienot sākuma ekrānam</b>, lai Odometrs būtu kā lietotne.</p>' : "") + '</div>';
+  $("#non").addEventListener("click", async () => {
+    try {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") { notifUI(); return; }
+      const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8key(S.vapid) });
+      await api("/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: s.endpoint, device: navigator.userAgent }) });
+      toast("Atgādinājumi ieslēgti"); notifUI();
+    } catch (e) { alert("Neizdevās ieslēgt: " + e.message); }
+  });
+}
+$("#hv").addEventListener("change", render);
+load();
+</script>
+</body></html>
