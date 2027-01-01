@@ -527,14 +527,33 @@ async function panel(request, env, parts) {
       const n = await odoGet(db, "notice");
       return J(n && daysTo(n.date, rigaNow().date) <= 2 ? { title: n.title, body: n.body, url: n.url } : {});
     }
+    // Auto iedarbināšana (piem., MacroDroid, kad telefons pieslēdzas auto Bluetooth): atsevišķa, nomaināma atslēga k.
+    // Atgādina tikai tad, ja šim transportlīdzeklim tiešām trūkst odometra rādījuma, un ne biežāk kā reizi 2 stundās.
+    if (sub === "trigger" && (m === "GET" || m === "POST")) {
+      const q = new URL(request.url).searchParams, P = await panelCfg(db);
+      if (!P.trigKey || !(await eq(q.get("k") || "", P.trigKey))) return J({ error: "Nepareiza atslēga" }, 401);
+      const vid = String(q.get("v") || "auto"), today = rigaNow().date;
+      const ocfg = { ...ODO_DEFAULT, ...(await odoGet(db, "cfg") || {}) };
+      const v = ocfg.vehicles.find(x => x.id === vid);
+      if (!v) return J({ error: "Nav tāda transportlīdzekļa" }, 404);
+      if (!odoMissing(ocfg, await odoReadings(db), today).missing.includes(vid)) return J({ ok: true, sent: false, reason: "rādījums jau ir vai vēl nav laiks" });
+      const last = (P.trigLast || {})[vid] || 0;
+      if (Date.now() - last < 2 * 3600 * 1000) return J({ ok: true, sent: false, reason: "nesen jau atgādināts" });
+      await odoPut(db, "panel", { ...P, trigLast: { ...(P.trigLast || {}), [vid]: Date.now() } });
+      await odoPut(db, "notice", { title: "Odometrs", body: "Pirms brauc: nofotografē " + (v.name || "auto") + " odometru. Atver un uzņem foto.", url: "odometrs/", date: today });
+      let r = await pushAll(db, "panel");
+      if (!r.total) r = await pushAll(db, "odo");
+      return J({ ok: true, sent: true, delivered: r.ok, total: r.total });
+    }
     if (!env.APP_TOKEN) return J({ error: "Nav iestatīts APP_TOKEN" }, 500);
     const tok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!tok || !(await eq(tok, env.APP_TOKEN))) return J({ error: "Nepareiza atslēga" }, 401);
     const P = await panelCfg(db), today = rigaNow().date;
     const save = o => odoPut(db, "panel", o);
     if (!sub && m === "GET") {
+      if (!P.trigKey) { P.trigKey = b64u(crypto.getRandomValues(new Uint8Array(18))); await save(P); }
       const subs = (await db.prepare("SELECT data FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").all()).results.map(r => subScope(JSON.parse(r.data)));
-      return J({ today, hour: P.hour, custom: P.custom, tasks: await panelTasks(db, today, P), calendar: panelCalendar(today, P), vapid: (await vapidKeys(db)).pub, subs: subs.filter(x => x === "panel").length });
+      return J({ today, hour: P.hour, custom: P.custom, tasks: await panelTasks(db, today, P), calendar: panelCalendar(today, P), vapid: (await vapidKeys(db)).pub, subs: subs.filter(x => x === "panel").length, trigKey: P.trigKey, vehicles: ({ ...ODO_DEFAULT, ...(await odoGet(db, "cfg") || {}) }).vehicles.map(v => ({ id: v.id, name: v.name })) });
     }
     if (sub === "done" && id && /^[\w.-]{2,80}$/.test(id)) {
       const done = { ...P.done };
@@ -542,6 +561,11 @@ async function panel(request, env, parts) {
       if (m === "PUT") done[id] = today; else if (m === "DELETE") delete done[id]; else return J({ error: "Nav atrasts" }, 404);
       await save({ ...P, done });
       return J({ ok: true });
+    }
+    if (sub === "trigkey" && m === "POST") {
+      const trigKey = b64u(crypto.getRandomValues(new Uint8Array(18)));
+      await save({ ...P, trigKey });
+      return J({ ok: true, trigKey });
     }
     if (sub === "cfg" && m === "PUT") {
       const b = await body();

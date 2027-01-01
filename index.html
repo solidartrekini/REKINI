@@ -119,6 +119,26 @@ dialog h3 { margin: 0; font-size: 18px }
       <p class="hint">Odometra atgādinājuma biežumu un transportlīdzekļus maina Odometra lapā, sadaļā "Iestatījumi".</p>
     </details>
   </section>
+  <section id="bt-s" hidden>
+    <details class="panel" id="bt-p">
+      <summary>Atgādinājums, iedarbinot auto (Bluetooth)</summary>
+      <p class="hint">Kad telefons pieslēdzas auto Bluetooth ierīcei (piem., Baseus), lietotne MacroDroid atver zemāk redzamo saiti. Ja tajā brīdī odometrs jānofotografē (mēneša beigās) un vēl nav nofotografēts, atnāk paziņojums. Citās reizēs nekas nenotiek. Ne biežāk kā reizi 2 stundās.</p>
+      <label class="f">Transportlīdzeklis<select id="bt-v"></select></label>
+      <label class="f">Saite MacroDroid lietotnei<input type="text" id="bt-url" readonly></label>
+      <div class="row"><button class="btn primary" id="bt-copy">Kopēt saiti</button><button class="btn small" id="bt-test">Pārbaudīt saiti</button><button class="btn small danger" id="bt-new">Izveidot jaunu saiti</button></div>
+      <p class="hint">Saite der tikai šim atgādinājumam (ar to nevar redzēt datus). Ja tā nonāk svešās rokās, spied "Izveidot jaunu saiti" un ieliec jauno MacroDroid.</p>
+      <b>Iestatīšana soli pa solim (Xiaomi)</b>
+      <ol class="steps">
+        <li>Google Play uzinstalē <b>MacroDroid</b> un atver to.</li>
+        <li>Spied <b>Pievienot makro</b> (Add Macro).</li>
+        <li>Pie <b>Trigeri</b> spied <b>+</b> → <b>Savienojamība</b> (Connectivity) → <b>Bluetooth notikums</b> (Bluetooth Event) → <b>Ierīce pievienota</b> (Device Connected) → izvēlies <b>Baseus</b>. Ja prasa atļauju "Tuvumā esošās ierīces", atļauj.</li>
+        <li>Pie <b>Darbības</b> spied <b>+</b> → <b>Lietojumprogrammas</b> (Applications) → <b>Atvērt vietni</b> (Open Website). Ielīmē saiti no šīs lapas, noņem ķeksi <b>URL encode</b> un ieliec ķeksi <b>HTTP GET (bez pārlūka)</b>.</li>
+        <li>Nosauc makro "Odometrs" un saglabā (ķeksītis augšā).</li>
+        <li>Xiaomi iestatījumi, lai MacroDroid netiek apturēts: <b>Iestatījumi → Lietotnes → Pārvaldīt lietotnes → MacroDroid</b>: ieslēdz <b>Automātiskā palaišana</b> (Autostart), un sadaļā <b>Akumulatora taupītājs</b> izvēlies <b>Bez ierobežojumiem</b>. To pašu izdari lietotnei <b>Chrome</b>, lai paziņojumi pienāk.</li>
+        <li>Pārbaude: izslēdz un ieslēdz auto (vai Bluetooth telefonā). Ja odometrs jau nofotografēts, paziņojums nenāks; tas ir pareizi.</li>
+      </ol>
+    </details>
+  </section>
   <p class="foot hint"><a href="gramatvedis.html">Grāmatvedei</a> · <a href="#" id="relogin">Mainīt piekļuves atslēgu</a></p>
 </div>
 
@@ -168,7 +188,7 @@ async function load() {
     return;
   }
   $("#msg").innerHTML = ""; $("#todo-s").hidden = false;
-  ["#cal-s", "#cust-s", "#set-s"].forEach(s => $(s).hidden = false);
+  ["#cal-s", "#cust-s", "#set-s", "#bt-s"].forEach(s => $(s).hidden = false);
   const d = new Date(S.today + "T12:00:00Z");
   $("#today").textContent = WD[d.getUTCDay()] + ", " + fmtD(S.today);
   render(); notifUI();
@@ -193,8 +213,23 @@ function render() {
   }).join("") : '<div class="empty">✓ Šobrīd nekas nav jādara. Atgādināšu, kad būs laiks.</div>';
   document.querySelectorAll("[data-done]").forEach(b => b.addEventListener("click", () => markDone(b.dataset.done)));
   $("#cal").innerHTML = S.calendar.map(c => '<tr class="' + (c.done ? "done" : "") + '"><td class="d">' + fmtD(c.date) + "</td><td>" + esc(c.title) + (c.done ? " ✓" : "") + "</td></tr>").join("") || '<tr><td class="hint">Nav termiņu.</td></tr>';
-  customUI(); hourUI();
+  customUI(); hourUI(); btUI();
 }
+function btUI() {
+  const sel = $("#bt-v"), cur = sel.value || "auto";
+  sel.innerHTML = S.vehicles.map(v => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
+  sel.value = S.vehicles.some(v => v.id === cur) ? cur : S.vehicles[0] && S.vehicles[0].id;
+  $("#bt-url").value = new URL("api/panel/trigger?k=" + encodeURIComponent(S.trigKey) + "&v=" + encodeURIComponent(sel.value), location.href).href;
+}
+$("#bt-v").addEventListener("change", btUI);
+$("#bt-copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#bt-url").value); toast("Saite nokopēta"); } catch (e) { $("#bt-url").select(); toast("Iezīmē un nokopē saiti ar roku"); } });
+$("#bt-test").addEventListener("click", async () => {
+  try { const r = await (await fetch($("#bt-url").value)).json(); toast(r.sent ? (r.total ? "Saite strādā: paziņojums nosūtīts" : "Saite strādā, bet nevienā tālrunī nav ieslēgti paziņojumi") : r.ok ? "Saite strādā. Paziņojums netika sūtīts: " + r.reason : "Kļūda: " + (r.error || "")); } catch (e) { alert(e.message); }
+});
+$("#bt-new").addEventListener("click", async () => {
+  if (!confirm("Izveidot jaunu saiti? Vecā saite vairs nestrādās, un MacroDroid būs jāieliek jaunā.")) return;
+  try { const r = await sendJ("POST", "/trigkey"); S.trigKey = r.trigKey; btUI(); toast("Jauna saite izveidota"); } catch (e) { alert(e.message); }
+});
 async function markDone(key) {
   try {
     await sendJ("PUT", "/done/" + encodeURIComponent(key)); await load();
