@@ -122,12 +122,13 @@ dialog h3 { margin: 0; font-size: 18px }
   <section id="bt-s" hidden>
     <details class="panel" id="bt-p">
       <summary>Atgādinājums, iedarbinot auto (Bluetooth)</summary>
-      <p class="hint">Kad telefons pieslēdzas auto Bluetooth ierīcei (piem., Baseus), lietotne MacroDroid atver zemāk redzamo saiti. Ja tajā brīdī odometrs jānofotografē (mēneša beigās) un vēl nav nofotografēts, atnāk paziņojums. Citās reizēs nekas nenotiek. Ne biežāk kā reizi 2 stundās.</p>
+      <div class="note ok" id="bt-app"><p><b>Ja lieto Android lietotni "Grāmatvedība":</b> spied pogu zemāk. Atvērsies lietotnes iestatījumi ar jau saglabātu saiti; tur izvēlies savu auto Bluetooth ierīci.</p><div class="row"><a class="btn primary" id="bt-link" href="#">📱 Savienot ar Android lietotni</a></div></div>
+      <p class="hint">Bez Android lietotnes to pašu var izdarīt ar MacroDroid: kad telefons pieslēdzas auto Bluetooth ierīcei (piem., Baseus), MacroDroid atver zemāk redzamo saiti. Ja tajā brīdī odometrs jānofotografē (mēneša beigās) un vēl nav nofotografēts, atnāk paziņojums. Citās reizēs nekas nenotiek. Ne biežāk kā reizi 2 stundās.</p>
       <label class="f">Transportlīdzeklis<select id="bt-v"></select></label>
       <label class="f">Saite MacroDroid lietotnei<input type="text" id="bt-url" readonly></label>
       <div class="row"><button class="btn primary" id="bt-copy">Kopēt saiti</button><button class="btn small" id="bt-test">Pārbaudīt saiti</button><button class="btn small danger" id="bt-new">Izveidot jaunu saiti</button></div>
       <p class="hint">Saite der tikai šim atgādinājumam (ar to nevar redzēt datus). Ja tā nonāk svešās rokās, spied "Izveidot jaunu saiti" un ieliec jauno MacroDroid.</p>
-      <b>Iestatīšana soli pa solim (Xiaomi)</b>
+      <b>MacroDroid iestatīšana soli pa solim (Xiaomi)</b>
       <ol class="steps">
         <li>Google Play uzinstalē <b>MacroDroid</b> un atver to.</li>
         <li>Spied <b>Pievienot makro</b> (Add Macro).</li>
@@ -219,6 +220,8 @@ function btUI() {
   const sel = $("#bt-v"), cur = sel.value || "auto";
   sel.innerHTML = S.vehicles.map(v => '<option value="' + esc(v.id) + '">' + esc(v.name) + "</option>").join("");
   sel.value = S.vehicles.some(v => v.id === cur) ? cur : S.vehicles[0] && S.vehicles[0].id;
+  const tu = new URL("api/panel/trigger?k=" + encodeURIComponent(S.trigKey) + "&v=" + encodeURIComponent(sel.value), location.href).href;
+  $("#bt-link").href = "intent://setup?u=" + encodeURIComponent(tu) + "#Intent;scheme=gramatvediba;package=lv.solidart.gramatvediba;end";
   $("#bt-url").value = new URL("api/panel/trigger?k=" + encodeURIComponent(S.trigKey) + "&v=" + encodeURIComponent(sel.value), location.href).href;
 }
 $("#bt-v").addEventListener("change", btUI);
