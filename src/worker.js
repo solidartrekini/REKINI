@@ -20,6 +20,7 @@ async function api(request, env0, parts) {
   if (parts[0] === "home") return receipts(request, env, parts, { r: "home_receipts", i: "home_imgs" }, true);
   if (parts[0] === "acc") return accountant(request, env, parts);
   if (parts[0] === "odo") return odo(request, env, parts);
+  if (parts[0] === "panel") return panel(request, env, parts);
   if (!env.APP_TOKEN) return J({ error: "Nav iestatīts APP_TOKEN" }, 500);
   const tok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!tok || !(await eq(tok, env.APP_TOKEN))) return J({ error: "Nepareiza atslēga" }, 401);
@@ -265,9 +266,12 @@ async function sendPush(v, sub, sub0) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned));
   return fetch(sub.endpoint, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: "vapid t=" + unsigned + "." + b64u(sig) + ", k=" + v.pub } });
 }
-async function pushAll(db) {
+// Abonementi: scope "odo" (odometrs/sw.js; vecajiem nav scope) vai "panel" (sākumlapas sw.js).
+const subScope = s => s.scope || "odo";
+async function pushAll(db, scope = "odo") {
   const v = await vapidKeys(db);
-  const { results } = await db.prepare("SELECT id, data FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").all();
+  const all = (await db.prepare("SELECT id, data FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").all()).results;
+  const results = all.filter(r => subScope(JSON.parse(r.data)) === scope);
   let ok = 0, fail = 0;
   for (const r of results) {
     const s = JSON.parse(r.data);
@@ -384,7 +388,7 @@ async function odo(request, env, parts) {
       const b = await body(5000);
       if (!b || typeof b.endpoint !== "string" || !/^https:\/\//.test(b.endpoint)) return J({ error: "Nederīgs abonements" }, 400);
       const h = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.endpoint))).slice(0, 32);
-      await odoPut(db, "s_" + h, { endpoint: b.endpoint, origin: new URL(request.url).origin, device: String(b.device || "").slice(0, 80), at: Date.now() });
+      await odoPut(db, "s_" + h, { endpoint: b.endpoint, origin: new URL(request.url).origin, device: String(b.device || "").slice(0, 80), at: Date.now(), scope: "odo" });
       return J({ ok: true });
     }
     if (sub === "sub" && m === "DELETE") {
@@ -398,8 +402,184 @@ async function odo(request, env, parts) {
   return J({ error: "Nav atrasts" }, 404);
 }
 
+// ---- Grāmatvedības panelis: uzdevumi, termiņi, savi atgādinājumi un paziņojumi (Web Push) ----
+// Glabājas tabulā odo: "panel" ({hour, lastSent, custom, done}) un "notice" (pēdējā paziņojuma teksts, ko nolasa sw.js).
+// Termiņi (pārbaudīti 2027-01-01 pēc VID materiāliem): UIN deklarācija par gada pēdējo mēnesi līdz 20. janvārim
+// (jāiesniedz arī tad, ja nodokļa nav); gada pārskats (mikro/mazai sabiedrībai) ne vēlāk kā 5 mēnešus pēc gada beigām (31. maijs).
+// Ja termiņš iekrīt sestdienā vai svētdienā, tas pārceļas uz pirmdienu (svētku dienas netiek ņemtas vērā).
+const PANEL_DEFAULT = { hour: 9, lastSent: "", custom: [], done: {} };
+const MONTHS_LV = ["janvāra", "februāra", "marta", "aprīļa", "maija", "jūnija", "jūlija", "augusta", "septembra", "oktobra", "novembra", "decembra"];
+const isoD = d => d.toISOString().slice(0, 10);
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoD(d); };
+const daysTo = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+const workday = iso => { const d = new Date(iso + "T00:00:00Z"); while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1); return isoD(d); };
+const panelCfg = async db => ({ ...PANEL_DEFAULT, ...(await odoGet(db, "panel") || {}) });
+
+// Sava atgādinājuma k-tā reize (mēneša diena tiek pieskaņota īsākiem mēnešiem).
+function occAt(start, repeat, k) {
+  const y = +start.slice(0, 4), m = +start.slice(5, 7) - 1, d = +start.slice(8, 10);
+  const mm = repeat === "monthly" ? m + k : repeat === "yearly" ? m + 12 * k : m;
+  return isoD(new Date(Date.UTC(y, mm, Math.min(d, new Date(Date.UTC(y, mm + 1, 0)).getUTCDate()))));
+}
+function customOcc(c, today, done) {
+  // Pirmā neizdarītā reize, kas nav vecāka par 30 dienām; ja visas izdarītas, nākamā.
+  const until = addDays(today, 400);
+  for (let k = 0; k < 2000; k++) {
+    const occ = occAt(c.date, c.repeat, k);
+    if (occ > until) break;
+    if (daysTo(occ, today) <= 30 && !done["c_" + c.id + "_" + occ]) return occ;
+    if (c.repeat !== "monthly" && c.repeat !== "yearly") break;
+  }
+  return "";
+}
+
+async function panelTasks(db, today, P) {
+  const done = P.done || {}, tasks = [];
+  const Y = +today.slice(0, 4), day = +today.slice(8, 10);
+  const prev = new Date(Date.UTC(Y, +today.slice(5, 7) - 2, 1)), prevYM = isoD(prev).slice(0, 7), prevName = MONTHS_LV[prev.getUTCMonth()];
+
+  // 1. Odometrs (atzīmējas pats, kad ir rādījums)
+  const ocfg = { ...ODO_DEFAULT, ...(await odoGet(db, "cfg") || {}) };
+  const om = odoMissing(ocfg, await odoReadings(db), today);
+  for (const vid of om.missing) {
+    const v = ocfg.vehicles.find(x => x.id === vid) || {};
+    tasks.push({ key: "odo-" + vid, kind: "odo", title: "Nofotografē odometru: " + (v.name || vid), detail: "Rādījums degvielas uzskaitei. Atver Odometru, nofotografē odometru un ieraksti kilometrus.", due: om.due, link: "odometrs/", linkText: "📷 Atvērt Odometru", auto: true, tick: false, notify: true });
+  }
+
+  // 2. Nodokļu un pārskatu termiņi
+  const dl = (key, title, detail, due, from, link, linkText, notifyDays) => {
+    if (done[key] || today < from) return;
+    const left = daysTo(today, due);
+    if (left < -60) return;
+    tasks.push({ key, kind: "deadline", title, detail, due, link, linkText, auto: false, tick: true, notify: left < 0 || notifyDays.includes(left) });
+  };
+  dl("uin12-" + (Y - 1), "Iesniedz UIN deklarāciju par " + (Y - 1) + ". gada decembri",
+    "VID EDS: Uzņēmumu ienākuma nodokļa deklarācija par gada pēdējo mēnesi. Jāiesniedz arī tad, ja dividendes nav maksātas un nodoklis ir 0. Ja nav skaidrs, ko ierakstīt, pajautā grāmatvedei.",
+    workday(Y + "-01-20"), Y + "-01-01", "https://eds.vid.gov.lv/", "Atvērt VID EDS", [14, 7, 3, 2, 1, 0]);
+  dl("gp-" + (Y - 1), "Iesniedz " + (Y - 1) + ". gada pārskatu VID",
+    "Grāmatvede sagatavo gada pārskatu, dalībnieku sapulce to apstiprina, un tu to iesniedz VID EDS (ne vēlāk kā mēnesi pēc apstiprināšanas). Sāc laikus: pajautā grāmatvedei, kad pārskats būs gatavs.",
+    workday(Y + "-05-31"), Y + "-04-01", "https://eds.vid.gov.lv/", "Atvērt VID EDS", [60, 30, 14, 7, 3, 2, 1, 0]);
+
+  // 3. Iepriekšējā mēneša bankas izraksts (atzīmējas pats, kad augšupielādēts Konta pārskatā)
+  let hasBank = false;
+  try { hasBank = !!(await db.prepare("SELECT 1 AS x FROM bank WHERE id = ?1").bind(prevYM).first()); } catch (e) {}
+  if (!hasBank && !done["bank-" + prevYM])
+    tasks.push({ key: "bank-" + prevYM, kind: "bank", title: "Augšupielādē " + prevName + " bankas izrakstu", detail: "Internetbankā lejupielādē konta izrakstu par iepriekšējo mēnesi (CSV vai XML) un augšupielādē to Konta pārskatā. Tur redzēsi, kuriem maksājumiem vēl trūkst čeka.", due: isoD(new Date(Date.UTC(Y, +today.slice(5, 7) - 1, 10))), link: "rekinu-riks.html?tab=bank", linkText: "🏦 Atvērt Konta pārskatu", auto: true, tick: true, notify: day === 5 || day === 10 || day === 15 });
+
+  // 4. Čeku pārbaude (pirmās 10 mēneša dienas)
+  if (day <= 10 && !done["ceki-" + prevYM])
+    tasks.push({ key: "ceki-" + prevYM, kind: "receipts", title: "Pārbaudi, vai visi " + prevName + " čeki ir saglabāti", detail: "Degviela, materiāli, instrumenti, pakalpojumi: katram uzņēmuma pirkumam vajag čeku vai rēķinu. Trūkstošos nofotografē un pievieno.", due: isoD(new Date(Date.UTC(Y, +today.slice(5, 7) - 1, 10))), link: "cekus.html", linkText: "📷 Pievienot čeku", auto: false, tick: true, notify: day === 3 });
+
+  // 5. Kavēti rēķini (tikai sarakstā, bez paziņojuma)
+  try {
+    const { results } = await db.prepare("SELECT data FROM docs WHERE coll = 'invoices'").all();
+    const late = results.map(r => JSON.parse(r.data)).filter(i => i.status === "issued" && i.due && i.due < today);
+    if (late.length) tasks.push({ key: "inv-late", kind: "invoices", title: late.length === 1 ? "1 rēķins nav apmaksāts laikā" : late.length + " rēķini nav apmaksāti laikā", detail: "Nr. " + late.slice(0, 6).map(i => i.number).join(", ") + (late.length > 6 ? "…" : "") + ". Pārbaudi bankā; ja apmaksāts, rēķinu rīkā atzīmē kā apmaksātu, ja nē, atgādini klientam.", due: late.map(i => i.due).sort()[0], link: "rekinu-riks.html", linkText: "🧾 Atvērt rēķinus", auto: true, tick: false, notify: false });
+  } catch (e) {}
+
+  // 6. Savi atgādinājumi
+  for (const c of P.custom || []) {
+    const occ = customOcc(c, today, done);
+    if (!occ) continue;
+    const left = daysTo(today, occ), adv = Number(c.days) || 0;
+    if (left > adv) continue;
+    tasks.push({ key: "c_" + c.id + "_" + occ, kind: "custom", title: c.title, detail: c.note || "", due: occ, link: "", linkText: "", auto: false, tick: true, notify: left < 0 || left === 0 || left === 1 || left === adv });
+  }
+  return tasks.sort((a, b) => a.due.localeCompare(b.due));
+}
+
+// Tuvāko 12 mēnešu termiņi (kalendāram).
+function panelCalendar(today, P) {
+  const Y = +today.slice(0, 4), out = [], until = addDays(today, 366), done = P.done || {};
+  for (const y of [Y, Y + 1]) {
+    out.push({ date: workday(y + "-01-20"), title: "UIN deklarācija par " + (y - 1) + ". gada decembri (VID EDS)", done: !!done["uin12-" + (y - 1)] });
+    out.push({ date: workday(y + "-05-31"), title: (y - 1) + ". gada pārskats (VID EDS)", done: !!done["gp-" + (y - 1)] });
+  }
+  for (const c of P.custom || []) { const occ = customOcc(c, today, done); if (occ) out.push({ date: occ, title: c.title, custom: true }); }
+  return out.filter(x => x.date >= addDays(today, -30) && x.date <= until).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+async function panelCron(env0) {
+  const db = env0.DB || env0[Object.keys(env0).find(k => k.toLowerCase() === "db")];
+  if (!db) return;
+  await odoInit(db);
+  const P = await panelCfg(db), now = rigaNow();
+  if (now.hour !== (Number(P.hour) || 9) || P.lastSent === now.date) return;
+  const due = (await panelTasks(db, now.date, P)).filter(t => t.notify);
+  await odoPut(db, "panel", { ...P, lastSent: now.date });
+  if (!due.length) return;
+  const body = due.length === 1 ? due[0].title : due.length + " lietas jāizdara: " + due.map(t => t.title).join("; ");
+  await odoPut(db, "notice", { title: "Grāmatvedība", body: body.slice(0, 240), url: due.every(t => t.kind === "odo") ? "odometrs/" : "./", date: now.date });
+  await pushAll(db, "panel");
+}
+
+async function panel(request, env, parts) {
+  const db = env.DB, m = request.method, sub = parts[1], id = parts[2];
+  await odoInit(db);
+  const body = async (max = 50_000) => { const t = await request.text(); if (t.length > max) throw new Error("Par lielu"); return JSON.parse(t); };
+  const subHash = async ep => "s_" + b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(ep || "")))).slice(0, 32);
+  try {
+    // Paziņojuma teksts pakalpojumu skriptam: bez atslēgas, bet tikai reģistrētam abonementam.
+    if (sub === "notice" && m === "POST") {
+      const b = await body(5000);
+      const s = await odoGet(db, await subHash(b && b.endpoint));
+      if (!s || subScope(s) !== "panel") return J({ error: "Nav atrasts" }, 404);
+      const n = await odoGet(db, "notice");
+      return J(n && daysTo(n.date, rigaNow().date) <= 2 ? { title: n.title, body: n.body, url: n.url } : {});
+    }
+    if (!env.APP_TOKEN) return J({ error: "Nav iestatīts APP_TOKEN" }, 500);
+    const tok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!tok || !(await eq(tok, env.APP_TOKEN))) return J({ error: "Nepareiza atslēga" }, 401);
+    const P = await panelCfg(db), today = rigaNow().date;
+    const save = o => odoPut(db, "panel", o);
+    if (!sub && m === "GET") {
+      const subs = (await db.prepare("SELECT data FROM odo WHERE id LIKE 's\\_%' ESCAPE '\\'").all()).results.map(r => subScope(JSON.parse(r.data)));
+      return J({ today, hour: P.hour, custom: P.custom, tasks: await panelTasks(db, today, P), calendar: panelCalendar(today, P), vapid: (await vapidKeys(db)).pub, subs: subs.filter(x => x === "panel").length });
+    }
+    if (sub === "done" && id && /^[\w.-]{2,80}$/.test(id)) {
+      const done = { ...P.done };
+      for (const [k, v] of Object.entries(done)) if (daysTo(v, today) > 500) delete done[k];   // vecos izmet
+      if (m === "PUT") done[id] = today; else if (m === "DELETE") delete done[id]; else return J({ error: "Nav atrasts" }, 404);
+      await save({ ...P, done });
+      return J({ ok: true });
+    }
+    if (sub === "cfg" && m === "PUT") {
+      const b = await body();
+      await save({ ...P, hour: Math.min(22, Math.max(6, parseInt(b.hour) || 9)) });
+      return J({ ok: true });
+    }
+    if (sub === "custom" && m === "PUT") {
+      const b = await body();
+      if (!Array.isArray(b)) return J({ error: "Nederīgi dati" }, 400);
+      const custom = b.slice(0, 50).filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date || "") && String(c.title || "").trim()).map(c => ({
+        id: String(c.id || "").replace(/[^\w-]/g, "").slice(0, 20) || "c" + Date.now().toString(36),
+        title: String(c.title).trim().slice(0, 120), note: String(c.note || "").slice(0, 300), date: c.date,
+        repeat: ["monthly", "yearly"].includes(c.repeat) ? c.repeat : "none", days: Math.min(60, Math.max(0, parseInt(c.days) || 0))
+      }));
+      await save({ ...P, custom });
+      return J({ ok: true, custom });
+    }
+    if (sub === "sub" && m === "POST") {
+      const b = await body(5000);
+      if (!b || typeof b.endpoint !== "string" || !/^https:\/\//.test(b.endpoint)) return J({ error: "Nederīgs abonements" }, 400);
+      await odoPut(db, await subHash(b.endpoint), { endpoint: b.endpoint, origin: new URL(request.url).origin, device: String(b.device || "").slice(0, 80), at: Date.now(), scope: "panel" });
+      return J({ ok: true });
+    }
+    if (sub === "sub" && m === "DELETE") {
+      const b = await body(5000);
+      await db.prepare("DELETE FROM odo WHERE id = ?1").bind(await subHash(b && b.endpoint)).run();
+      return J({ ok: true });
+    }
+    if (sub === "test" && m === "POST") {
+      await odoPut(db, "notice", { title: "Grāmatvedība", body: "Pārbaude: paziņojumi šajā tālrunī strādā ✓", url: "./", date: today });
+      return J({ ok: true, ...(await pushAll(db, "panel")) });
+    }
+  } catch (e) { return J({ error: String(e.message || e) }, 400); }
+  return J({ error: "Nav atrasts" }, 404);
+}
+
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(odoCron(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(Promise.allSettled([odoCron(env), panelCron(env)])); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) return api(request, env, url.pathname.slice(5).split("/").filter(Boolean).map(decodeURIComponent));

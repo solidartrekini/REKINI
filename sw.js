@@ -19,3 +19,25 @@ self.addEventListener("fetch", e => {
     })());
   }
 });
+
+// Grāmatvedības paneļa atgādinājumi: serveris sūta push bez satura, teksts tiek paprasīts serverim.
+self.addEventListener("push", e => {
+  e.waitUntil((async () => {
+    const scope = self.registration.scope;
+    let n = { title: "Grāmatvedība", body: "Ir lietas, kas jāizdara. Atver paneli.", url: "./" };
+    try {
+      const s = await self.registration.pushManager.getSubscription();
+      const r = await fetch(new URL("api/panel/notice", scope), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: s && s.endpoint }) });
+      if (r.ok) { const j = await r.json(); if (j && j.body) n = { ...n, ...j }; }
+    } catch (x) {}
+    await self.registration.showNotification(n.title, { body: n.body, icon: new URL("icon-192.png", scope).href, badge: new URL("icon-192.png", scope).href, tag: "panel", renotify: true, data: { url: new URL(n.url || "./", scope).href } });
+  })());
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+    for (const c of await clients.matchAll({ type: "window", includeUncontrolled: true })) if (c.url.startsWith(self.registration.scope) && "focus" in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return clients.openWindow(url);
+  })());
+});
