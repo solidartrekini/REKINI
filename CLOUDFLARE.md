@@ -58,3 +58,8 @@ Lapa `/odometrs/` (sākumlapā karte "Odometrs") glabā automašīnas un motocik
 - Rādījumu ievade: vispirms odometra foto (kamera atveras uzreiz), tad km no foto, datums, piezīme. Lapai piekļūst arī no čeku lapas (poga "Odometrs"). Kopsavilkums pa mēnešiem un CSV lejupielāde.
 - Atgādinājumi: Web Push. Worker katru stundu (cron `0 * * * *` failā `wrangler.jsonc`) pārbauda, vai pienācis atgādinājuma laiks (Latvijas laiks) un vai trūkst rādījuma; push atslēgas (VAPID) serveris izveido pats un glabā D1. Nekas papildus Cloudflare nav jāiestata.
 - Android: atver lapu Chrome → "Ieslēgt atgādinājumus" → Atļaut. iPhone: vispirms Safari → Kopīgot → Pievienot sākuma ekrānam, tad atver ikonu "Odometrs" un ieslēdz atgādinājumus.
+
+## Grāmatvedības panelis (sākumlapa)
+Sākumlapa `/` ir grāmatvedības panelis: saraksts "Jāizdara" (odometrs, iepriekšējā mēneša bankas izraksts un čeki, UIN deklarācija līdz 20. janvārim, gada pārskats līdz 31. maijam, kavēti rēķini, savi atgādinājumi), tuvākie termiņi un pogas uz visiem rīkiem. Vajag `APP_TOKEN`.
+Paziņojumi: panelī spied **Ieslēgt atgādinājumus** → **Atļaut**. Serveris katru dienu izvēlētajā stundā (noklusēti 9:00) sūta vienu paziņojumu, ja kaut kas jāizdara. Odometra atgādinājumi tad nāk no paneļa (odometra lapas atsevišķais abonements tiek izslēgts, lai nebūtu divreiz).
+Instalētā lietotne (agrāk "Čeki") tagad saucas "Grāmatvedība" un atveras panelī. Ja tālrunī ikona joprojām atver čeku lapu, izdzēs ikonu un instalē no jauna: Chrome atver `https://rekini.solidartrekini.workers.dev/` → trīs punkti → **Instalēt lietotni**.

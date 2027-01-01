@@ -170,7 +170,7 @@ table.list .r { text-align: right }
 
 <header class="bar">
   <div class="wrap">
-    <a href="./" class="home" title="Uz sākumlapu" style="color:var(--muted);text-decoration:none;font-size:13px">← Sākums</a>
+    <a href="./" class="home" title="Uz grāmatvedības paneli" style="color:var(--muted);text-decoration:none;font-size:13px">← Panelis</a>
     <div class="brand"><h1>Rēķinu rīks</h1><span class="stamp">EUR</span></div>
     <nav>
       <button id="tab-invoices" data-tab="invoices" aria-current="true">Rēķini</button>
@@ -1492,6 +1492,7 @@ $("#drive-btn").addEventListener("click", driveConnect);
   $("#store-note").textContent = store.mode === "db" ? "Dati saglabājas tavā kontā" : store.mode === "server" ? "Dati saglabājas serverī (Cloudflare)" : "Dati saglabājas šajā pārlūkā";
   render();
   $("#tab-receipts").hidden = !rcAvailable(); $("#tab-bank").hidden = store.mode !== "server"; $("#tab-home").hidden = store.mode !== "server";
+  { const qt = (/[?&]tab=(\w+)/.exec(location.search) || [])[1], tb = qt && $("#tab-" + qt); if (tb && !tb.hidden) { S.tab = qt; render(); } }
   driveUI(); lockUI(); idleReset();
   driveResume();
 })();

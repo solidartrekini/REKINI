@@ -1,32 +1,282 @@
 <!doctype html>
 <html lang="lv"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Rēķini un čeki</title>
+<meta name="robots" content="noindex, nofollow">
+<title>Grāmatvedība</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grāmatvedība">
+<meta name="theme-color" content="#9e2a35">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-:root { --bg: #eef0ef; --surface: #fff; --line: #d6dbd9; --ink: #18201e; --muted: #5d6965; --accent: #9e2a35; --accent-ink: #fff; --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif }
-@media (prefers-color-scheme: dark) { :root { --bg: #141917; --surface: #1c2220; --line: #34403c; --ink: #e8edeb; --muted: #9aa7a2; --accent: #e0707a; --accent-ink: #1a0f10; color-scheme: dark } }
+:root { --bg: #eef0ef; --surface: #fff; --line: #d6dbd9; --ink: #18201e; --muted: #5d6965; --accent: #9e2a35; --accent-ink: #fff; --ok: #1f6d4c; --ok-soft: #e1f1e9; --warn: #8a5a00; --warn-soft: #fbf0d8; --bad: #a3242f; --bad-soft: #f8e3e5;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; --r: 6px }
+@media (prefers-color-scheme: dark) { :root { --bg: #141917; --surface: #1c2220; --line: #34403c; --ink: #e8edeb; --muted: #9aa7a2; --accent: #e0707a; --accent-ink: #1a0f10; --ok: #6fcf9f; --ok-soft: #173326; --warn: #e6b450; --warn-soft: #3a2f15; --bad: #f08a92; --bad-soft: #3a1c1f; color-scheme: dark } }
 * { box-sizing: border-box }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); min-height: 100vh; display: grid; place-items: center; padding: 24px 16px }
-main { width: min(720px, 100%); display: grid; gap: 24px }
-h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; text-wrap: balance }
-p { margin: 0; color: var(--muted) }
-.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px }
-a.card { display: grid; gap: 6px; align-content: start; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px; text-decoration: none; color: inherit }
-a.card:hover { border-color: var(--accent) }
-a.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-a.card b { font-size: 19px }
-a.card span { color: var(--muted); font-size: 14px }
-a.card small { color: var(--accent); font-weight: 500 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body) }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 60px }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
+.bar .wrap { display: flex; align-items: baseline; gap: 12px; padding-block: 12px }
+.bar h1 { margin: 0; font-size: 20px }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+h2 { font-size: 16px; margin: 0 }
+section { margin-top: 22px; display: grid; gap: 12px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px }
+details.panel summary { cursor: pointer; font-weight: 600 }
+.note { border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px }
+.note.warn { background: var(--warn-soft); border: 1px solid var(--warn) }
+.note.ok { background: var(--ok-soft); border: 1px solid var(--ok) }
+.note p { margin: 0 }
+.hint { color: var(--muted); font-size: 13px; margin: 0 }
+button, input, select, textarea { font: inherit; color: inherit }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); padding: 10px 16px; border-radius: var(--r); cursor: pointer; font-weight: 500; text-decoration: none; color: var(--ink) }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.btn.small { padding: 5px 10px; font-size: 13px }
+.btn.danger { color: var(--bad) }
+.btn:disabled { opacity: .5 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.tasks { display: grid; gap: 10px }
+.task { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px }
+.task b { font-size: 17px; line-height: 1.3 }
+.task .when { font-size: 14px; font-weight: 600; color: var(--muted) }
+.task.soon { border-left-color: var(--warn) } .task.soon .when { color: var(--warn) }
+.task.late { border-left-color: var(--bad) } .task.late .when { color: var(--bad) }
+.task p { margin: 0; color: var(--muted); font-size: 14px }
+.empty { background: var(--ok-soft); border: 1px solid var(--ok); border-radius: 10px; padding: 16px; font-weight: 600 }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+.tool { display: grid; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; text-decoration: none; color: inherit; font-weight: 600 }
+.tool span { font-weight: 400; color: var(--muted); font-size: 13px }
+.tool:hover { border-color: var(--accent) }
+.tool.main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) } .tool.main span { color: inherit; opacity: .85 }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px }
+table { width: 100%; border-collapse: collapse; font-size: 14px }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top }
+tr:last-child td { border-bottom: 0 }
+td.d { white-space: nowrap; font-family: var(--f-mono) }
+tr.done td { color: var(--muted); text-decoration: line-through }
+label.f { display: grid; gap: 4px; font-size: 13px; color: var(--muted) }
+input[type=text], input[type=date], input[type=number], select { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; font-size: 16px; color: var(--ink) }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px } @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr } }
+.crow { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); padding: 8px 0 } .crow:last-child { border-bottom: 0 }
+.crow div { flex: 1 }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(460px, calc(100% - 24px)); background: var(--surface); color: var(--ink) }
+dialog::backdrop { background: rgba(0,0,0,.5) }
+dialog form { padding: 18px; display: grid; gap: 12px }
+dialog h3 { margin: 0; font-size: 18px }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 8px; z-index: 50; max-width: calc(100% - 32px); display: flex; gap: 12px; align-items: center }
+.toast button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0 }
+.steps { margin: 0; padding-left: 20px }
+.foot { margin-top: 28px; text-align: center }
+.foot a { color: var(--muted) }
 </style></head><body>
-<main>
-  <div><h1>Ko vēlies darīt?</h1></div>
-  <div class="choices">
-    <a class="card" href="rekinu-riks.html"><b>Izrakstīt rēķinu</b><span>Klienti, rēķini, PDF un ZIP arhīvs.</span><small>Prasa paroli</small></a>
-    <a class="card" href="cekus.html"><b>Saglabāt čekus</b><span>Nofotografē vai augšupielādē čeku, pievieno datumu, veikalu un summu.</span></a>
-    <a class="card" href="odometrs/"><b>Odometrs</b><span>Ieraksti automašīnas un motocikla kilometrus. Atgādinājumi tālrunī.</span><small>Prasa paroli</small></a>
-    <a class="card" href="gramatvedis.html"><b>Grāmatvedei</b><span>Čeki, rēķini un bankas izraksts: apskate un lejupielāde.</span><small>Prasa grāmatveža atslēgu</small></a>
-  </div>
-</main>
+<div class="bar"><div class="wrap"><h1>Grāmatvedība</h1><span class="hint" id="today"></span></div></div>
+<div class="wrap">
+  <div id="msg"></div>
+  <section id="notif" hidden></section>
+  <section id="todo-s">
+    <h2>Jāizdara</h2>
+    <div class="tasks" id="tasks"><p class="hint">Ielādē…</p></div>
+  </section>
+  <section>
+    <h2>Rīki</h2>
+    <div class="tools">
+      <a class="tool main" href="cekus.html">📷 Pievienot čeku<span>Nofotografē vai augšupielādē</span></a>
+      <a class="tool" href="odometrs/">🚗 Odometrs<span>Kilometri un foto</span></a>
+      <a class="tool" href="rekinu-riks.html">🧾 Rēķini<span>Izrakstīt un apskatīt</span></a>
+      <a class="tool" href="rekinu-riks.html?tab=receipts">🗂 Čeku saraksts<span>Visi saglabātie čeki</span></a>
+      <a class="tool" href="rekinu-riks.html?tab=bank">🏦 Konta pārskats<span>Bankas izraksts un čeki</span></a>
+    </div>
+  </section>
+  <section id="cal-s" hidden>
+    <h2>Tuvākie termiņi</h2>
+    <div class="tablewrap"><table><tbody id="cal"></tbody></table></div>
+    <p class="hint">Ja uzņēmums izmaksā dividendes, UIN deklarācija un nodoklis par to mēnesi jāiesniedz un jāsamaksā līdz nākamā mēneša 20. datumam. Termiņš, kas iekrīt brīvdienā, pārceļas uz pirmdienu.</p>
+  </section>
+  <section id="cust-s" hidden>
+    <details class="panel" id="cust-p">
+      <summary>Mani atgādinājumi</summary>
+      <p class="hint">Pievieno jebko, par ko gribi saņemt atgādinājumu (piem., "Samaksāt grāmatvedei", "Tehniskā apskate"). Paziņojums nāks norādītajā dienā un arī dažas dienas iepriekš, ja to izvēlēsies.</p>
+      <div id="clist"></div>
+      <div class="grid2">
+        <label class="f" style="grid-column:1/-1">Par ko atgādināt<input type="text" id="c-title" maxlength="120" placeholder="piem., Samaksāt grāmatvedei"></label>
+        <label class="f">Datums<input type="date" id="c-date"></label>
+        <label class="f">Atkārtot<select id="c-rep"><option value="none">neatkārtot</option><option value="monthly">katru mēnesi</option><option value="yearly">katru gadu</option></select></label>
+        <label class="f">Atgādināt iepriekš<select id="c-days"><option value="0">tikai tajā dienā</option><option value="1">1 dienu iepriekš</option><option value="3">3 dienas iepriekš</option><option value="7">nedēļu iepriekš</option><option value="14">2 nedēļas iepriekš</option><option value="30">mēnesi iepriekš</option></select></label>
+      </div>
+      <div class="row"><button class="btn primary" id="c-add">+ Pievienot atgādinājumu</button></div>
+    </details>
+  </section>
+  <section id="set-s" hidden>
+    <details class="panel">
+      <summary>Iestatījumi</summary>
+      <label class="f">Cikos sūtīt atgādinājumus (Latvijas laiks)<select id="hour"></select></label>
+      <div class="row"><button class="btn primary" id="h-save">Saglabāt</button></div>
+      <p class="hint">Odometra atgādinājuma biežumu un transportlīdzekļus maina Odometra lapā, sadaļā "Iestatījumi".</p>
+    </details>
+  </section>
+  <p class="foot hint"><a href="gramatvedis.html">Grāmatvedei</a> · <a href="#" id="relogin">Mainīt piekļuves atslēgu</a></p>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtD = d => d ? d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4) : "";
+const WD = ["svētdiena", "pirmdiena", "otrdiena", "trešdiena", "ceturtdiena", "piektdiena", "sestdiena"];
+const dienas = n => n + (n % 10 === 1 && n % 100 !== 11 ? " diena" : " dienas");
+const daysTo = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const REP = { none: "", monthly: "katru mēnesi", yearly: "katru gadu" };
+const TOKEN_KEY = "rr-token";
+let S = null;
+
+function toast(t, undo) {
+  document.querySelectorAll(".toast").forEach(x => x.remove());
+  const d = document.createElement("div"); d.className = "toast"; d.innerHTML = "<span>" + esc(t) + "</span>";
+  if (undo) { const b = document.createElement("button"); b.textContent = "Atsaukt"; b.onclick = () => { d.remove(); undo(); }; d.appendChild(b); }
+  document.body.appendChild(d); setTimeout(() => d.remove(), undo ? 6000 : 3500);
+}
+function askToken() {
+  return new Promise(res => {
+    const o = document.createElement("dialog");
+    o.innerHTML = '<form method="dialog"><h3>Piekļuves atslēga</h3><p class="hint">Ievadi rēķinu rīka atslēgu (to pašu, ko lieto rēķinu rīkā). Šī ierīce to atcerēsies.</p><input type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"><div class="row"><a class="hint" href="gramatvedis.html">Esi grāmatvede? Spied šeit</a><span style="flex:1"></span><button class="btn" value="cancel" formnovalidate>Atcelt</button><button class="btn primary" value="ok">Labi</button></div></form>';
+    document.body.appendChild(o); o.showModal();
+    o.addEventListener("close", () => { const v = o.returnValue === "ok" ? o.querySelector("input").value.replace(/[\s\u200b-\u200d\ufeff]/g, "").replace(/^["'“”‘’]+|["'“”‘’]+$/g, "") : ""; o.remove(); res(v); });
+  });
+}
+async function api(path, opt = {}, retry = true) {
+  let t = ""; try { t = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) {}
+  if (!t) { t = await askToken(); if (!t) throw new Error("NOTOKEN"); try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+  const r = await fetch("api/panel" + path, { ...opt, headers: { Authorization: "Bearer " + t, ...(opt.headers || {}) } });
+  if (r.status === 401) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} if (retry) return api(path, opt, false); throw new Error("Nepareiza piekļuves atslēga"); }
+  if (!r.ok) { let m = "Servera kļūda " + r.status; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+  return r.json();
+}
+const sendJ = (method, path, o) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(o ?? {}) });
+
+async function load() {
+  try { S = await api(""); }
+  catch (e) {
+    const no = e.message === "NOTOKEN";
+    $("#tasks").innerHTML = "";
+    $("#msg").innerHTML = '<div class="note warn" style="margin-top:16px"><p><b>' + (no ? "Uzdevumi un atgādinājumi redzami tikai ar piekļuves atslēgu." : "Neizdevās ielādēt uzdevumus.") + "</b> " + (no ? "Rīku pogas zemāk strādā arī tāpat." : esc(e.message)) + '</p><div class="row"><button class="btn primary" onclick="location.reload()">' + (no ? "Ievadīt atslēgu" : "Mēģināt vēlreiz") + "</button></div></div>";
+    $("#todo-s").hidden = true;
+    return;
+  }
+  $("#msg").innerHTML = ""; $("#todo-s").hidden = false;
+  ["#cal-s", "#cust-s", "#set-s"].forEach(s => $(s).hidden = false);
+  const d = new Date(S.today + "T12:00:00Z");
+  $("#today").textContent = WD[d.getUTCDay()] + ", " + fmtD(S.today);
+  render(); notifUI();
+}
+
+function whenTxt(t) {
+  const n = daysTo(S.today, t.due);
+  if (t.kind === "odo") return n < 0 ? "Termiņš bija " + fmtD(t.due) : "Šodien";
+  if (t.kind === "invoices") return "Vecākais termiņš " + fmtD(t.due);
+  if (n < 0) return "Nokavēts " + dienas(-n) + " (termiņš " + fmtD(t.due) + ")";
+  if (n === 0) return "Šodien ir pēdējā diena!";
+  if (n === 1) return "Līdz rītdienai, " + fmtD(t.due);
+  return "Līdz " + fmtD(t.due) + " · vēl " + dienas(n);
+}
+function render() {
+  $("#tasks").innerHTML = S.tasks.length ? S.tasks.map(t => {
+    const n = daysTo(S.today, t.due), cls = n < 0 || t.kind === "invoices" ? "late" : n <= 7 ? "soon" : "";
+    return '<div class="task ' + cls + '"><div><b>' + esc(t.title) + '</b></div><span class="when">' + esc(whenTxt(t)) + "</span>" + (t.detail ? "<p>" + esc(t.detail) + "</p>" : "") +
+      '<div class="row">' + (t.link ? '<a class="btn primary" href="' + esc(t.link) + '"' + (/^https?:/.test(t.link) ? ' target="_blank" rel="noopener"' : "") + ">" + esc(t.linkText) + "</a>" : "") +
+      (t.tick ? '<button class="btn" data-done="' + esc(t.key) + '">✓ Izdarīts</button>' : "") + "</div>" +
+      (t.auto && !t.tick ? '<p class="hint">Pazudīs no saraksta pats, kad būs izdarīts.</p>' : "") + "</div>";
+  }).join("") : '<div class="empty">✓ Šobrīd nekas nav jādara. Atgādināšu, kad būs laiks.</div>';
+  document.querySelectorAll("[data-done]").forEach(b => b.addEventListener("click", () => markDone(b.dataset.done)));
+  $("#cal").innerHTML = S.calendar.map(c => '<tr class="' + (c.done ? "done" : "") + '"><td class="d">' + fmtD(c.date) + "</td><td>" + esc(c.title) + (c.done ? " ✓" : "") + "</td></tr>").join("") || '<tr><td class="hint">Nav termiņu.</td></tr>';
+  customUI(); hourUI();
+}
+async function markDone(key) {
+  try {
+    await sendJ("PUT", "/done/" + encodeURIComponent(key)); await load();
+    toast("Atzīmēts kā izdarīts", async () => { try { await api("/done/" + encodeURIComponent(key), { method: "DELETE" }); await load(); } catch (e) { alert(e.message); } });
+  } catch (e) { alert(e.message); }
+}
+
+/* ---------- savi atgādinājumi ---------- */
+function customUI() {
+  $("#clist").innerHTML = S.custom.length ? S.custom.map(c => '<div class="crow"><div><b>' + esc(c.title) + '</b><br><span class="hint">' + fmtD(c.date) + (REP[c.repeat] ? ", " + REP[c.repeat] : "") + (c.days ? ", atgādināt " + dienas(c.days) + " iepriekš" : "") + '</span></div><button class="btn small danger" data-cdel="' + esc(c.id) + '">Dzēst</button></div>').join("") : '<p class="hint">Vēl nav neviena sava atgādinājuma.</p>';
+  document.querySelectorAll("[data-cdel]").forEach(b => b.addEventListener("click", async () => {
+    const c = S.custom.find(x => x.id === b.dataset.cdel);
+    if (!confirm('Dzēst atgādinājumu "' + c.title + '"?')) return;
+    try { await sendJ("PUT", "/custom", S.custom.filter(x => x !== c)); await load(); toast("Dzēsts"); } catch (e) { alert(e.message); }
+  }));
+  if (!$("#c-date").value) $("#c-date").value = S.today;
+}
+$("#c-add").addEventListener("click", async () => {
+  const title = $("#c-title").value.trim(), date = $("#c-date").value;
+  if (!title) { alert("Ieraksti, par ko atgādināt."); $("#c-title").focus(); return; }
+  if (!date) { alert("Izvēlies datumu."); return; }
+  const c = { id: "c" + Date.now().toString(36), title, date, repeat: $("#c-rep").value, days: +$("#c-days").value };
+  try { await sendJ("PUT", "/custom", [...S.custom, c]); $("#c-title").value = ""; await load(); $("#cust-p").open = true; toast("Atgādinājums pievienots"); } catch (e) { alert(e.message); }
+});
+function hourUI() {
+  if (!$("#hour").options.length) for (let h = 6; h <= 22; h++) $("#hour").add(new Option(String(h).padStart(2, "0") + ":00", h));
+  $("#hour").value = S.hour;
+}
+$("#h-save").addEventListener("click", async () => { try { await sendJ("PUT", "/cfg", { hour: +$("#hour").value }); await load(); toast("Saglabāts"); } catch (e) { alert(e.message); } });
+$("#relogin").addEventListener("click", e => { e.preventDefault(); try { localStorage.removeItem(TOKEN_KEY); } catch (x) {} location.reload(); });
+
+/* ---------- paziņojumi ---------- */
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const u8key = b => { const s = atob(b.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - b.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+let reg = null;
+// Ja odometra lapai bija savi atgādinājumi, tos izslēdz (tagad tie nāk no paneļa, lai nebūtu divreiz).
+async function dropOdoSub() {
+  try {
+    const r = await navigator.serviceWorker.getRegistration("odometrs/");
+    if (!r || !r.scope.endsWith("/odometrs/")) return;
+    const s = await r.pushManager.getSubscription(); if (!s) return;
+    const t = localStorage.getItem(TOKEN_KEY) || "";
+    await fetch("api/odo/sub", { method: "DELETE", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: s.endpoint }) }).catch(() => {});
+    await s.unsubscribe();
+  } catch (e) {}
+}
+async function notifUI() {
+  const box = $("#notif"); box.hidden = false;
+  const hh = String(S.hour).padStart(2, "0") + ":00";
+  if (isIOS && !standalone) {
+    box.innerHTML = '<div class="note warn"><p><b>Lai iPhone rādītu atgādinājumus, vispirms pievieno šo lapu sākuma ekrānam:</b></p><ol class="steps"><li>Safari apakšā spied <b>Kopīgot</b> (kvadrāts ar bultiņu).</li><li>Izvēlies <b>Pievienot sākuma ekrānam</b> → <b>Pievienot</b>.</li><li>Atver jauno ikonu <b>Grāmatvedība</b> un spied <b>Ieslēgt atgādinājumus</b>.</li></ol></div>';
+    return;
+  }
+  if (!pushOK) { box.innerHTML = '<div class="note warn"><p>Šis pārlūks neatbalsta atgādinājumus. Telefonā atver lapu Chrome (Android).</p></div>'; return; }
+  try { reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready; } catch (e) { box.innerHTML = '<div class="note warn"><p>Neizdevās ieslēgt atgādinājumu funkciju: ' + esc(e.message) + "</p></div>"; return; }
+  const subn = await reg.pushManager.getSubscription();
+  if (subn && Notification.permission === "granted") {
+    sendJ("POST", "/sub", { endpoint: subn.endpoint, device: navigator.userAgent }).catch(() => {});
+    dropOdoSub();
+    box.innerHTML = '<div class="note ok"><p><b>✓ Atgādinājumi šajā tālrunī ir ieslēgti.</b> Tie nāk plkst. ' + hh + ', kad kaut kas jāizdara (odometrs, termiņi, bankas izraksts, tavi atgādinājumi).</p><div class="row"><button class="btn small" id="ntest">Nosūtīt pārbaudes paziņojumu</button><button class="btn small" id="noff">Izslēgt šajā tālrunī</button></div></div>';
+    $("#ntest").addEventListener("click", async () => { try { const r = await sendJ("POST", "/test"); toast(r.ok ? "Nosūtīts. Paziņojumam jāparādās dažu sekunžu laikā." : "Neizdevās nosūtīt"); } catch (e) { alert(e.message); } });
+    $("#noff").addEventListener("click", async () => { try { await sendJ("DELETE", "/sub", { endpoint: subn.endpoint }); await subn.unsubscribe(); } catch (e) {} notifUI(); });
+    return;
+  }
+  if (Notification.permission === "denied") {
+    box.innerHTML = '<div class="note warn"><p><b>Paziņojumi ir bloķēti.</b> Atver tālruņa <b>Iestatījumi → Lietotnes → Chrome</b> (vai <b>Grāmatvedība</b>) <b>→ Paziņojumi</b> un ieslēdz tos. Tad atver šo lapu no jauna.</p></div>';
+    return;
+  }
+  box.innerHTML = '<div class="note warn"><p><b>Atgādinājumi vēl nav ieslēgti.</b> Spied pogu, un, kad tālrunis jautās, izvēlies <b>Atļaut</b>.</p><div class="row"><button class="btn primary" id="non">🔔 Ieslēgt atgādinājumus</button></div>' + (!standalone ? '<p class="hint">Ieteikums: Chrome izvēlnē (trīs punkti augšā pa labi) izvēlies <b>Pievienot sākuma ekrānam</b> vai <b>Instalēt lietotni</b>, lai panelis būtu kā lietotne.</p>' : "") + "</div>";
+  $("#non").addEventListener("click", async () => {
+    try {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") { notifUI(); return; }
+      const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8key(S.vapid) });
+      await sendJ("POST", "/sub", { endpoint: s.endpoint, device: navigator.userAgent });
+      await dropOdoSub();
+      toast("Atgādinājumi ieslēgti"); notifUI();
+    } catch (e) { alert("Neizdevās ieslēgt: " + e.message); }
+  });
+}
+load();
+</script>
 </body></html>
