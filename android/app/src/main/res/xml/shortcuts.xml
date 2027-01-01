@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="bt" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_bt">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="lv.solidart.gramatvediba" android:targetClass="lv.solidart.gramatvediba.SetupActivity" android:data="gramatvediba://setup/open" />
+    </shortcut>
+</shortcuts>

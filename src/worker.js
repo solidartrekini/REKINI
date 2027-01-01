@@ -538,9 +538,15 @@ async function panel(request, env, parts) {
       if (!v) return J({ error: "Nav tāda transportlīdzekļa" }, 404);
       if (!odoMissing(ocfg, await odoReadings(db), today).missing.includes(vid)) return J({ ok: true, sent: false, reason: "rādījums jau ir vai vēl nav laiks" });
       const last = (P.trigLast || {})[vid] || 0;
-      if (Date.now() - last < 2 * 3600 * 1000) return J({ ok: true, sent: false, reason: "nesen jau atgādināts" });
+      const local = q.get("local") === "1", dry = q.get("dry") === "1";   // local: paziņojumu rāda Android lietotne pati
+      if (!dry && Date.now() - last < 2 * 3600 * 1000) return J({ ok: true, sent: false, reason: "nesen jau atgādināts" });
+      const text = { title: "Odometrs", body: "Pirms brauc: nofotografē odometru (" + (v.name || "auto") + "). Atver un uzņem foto.", url: "odometrs/" };
+      if (local) {
+        if (!dry) await odoPut(db, "panel", { ...P, trigLast: { ...(P.trigLast || {}), [vid]: Date.now() } });
+        return J({ ok: true, need: true, ...text });
+      }
       await odoPut(db, "panel", { ...P, trigLast: { ...(P.trigLast || {}), [vid]: Date.now() } });
-      await odoPut(db, "notice", { title: "Odometrs", body: "Pirms brauc: nofotografē " + (v.name || "auto") + " odometru. Atver un uzņem foto.", url: "odometrs/", date: today });
+      await odoPut(db, "notice", { title: "Odometrs", body: "Pirms brauc: nofotografē odometru (" + (v.name || "auto") + "). Atver un uzņem foto.", url: "odometrs/", date: today });
       let r = await pushAll(db, "panel");
       if (!r.total) r = await pushAll(db, "odo");
       return J({ ok: true, sent: true, delivered: r.ok, total: r.total });
@@ -602,11 +608,15 @@ async function panel(request, env, parts) {
   return J({ error: "Nav atrasts" }, 404);
 }
 
+// Android lietotne (Trusted Web Activity) "Grāmatvedība": paraksta sertifikāta SHA-256, lai lietotne rādītu lapu bez adreses joslas.
+const ASSET_LINKS = [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "lv.solidart.gramatvediba", sha256_cert_fingerprints: ["E6:DA:B6:E2:68:B7:4F:01:BF:96:2B:AE:99:34:B6:56:A9:18:BF:3A:C0:C4:68:C6:1E:55:4D:CD:A6:DF:9B:49"] } }];
+
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(Promise.allSettled([odoCron(env), panelCron(env)])); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) return api(request, env, url.pathname.slice(5).split("/").filter(Boolean).map(decodeURIComponent));
+    if (url.pathname === "/.well-known/assetlinks.json") return J(ASSET_LINKS);
     if (request.method === "POST" && url.pathname.endsWith("/cekus-share")) return Response.redirect(url.origin + "/cekus.html", 303);
     return env.ASSETS.fetch(request);
   }
