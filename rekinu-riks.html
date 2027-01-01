@@ -420,7 +420,7 @@ function sheetHTML(inv) {
   return `<div class="sheet">
     ${inv.example ? `<div class="example">Paraugs · aizstāj ar saviem datiem</div>` : ""}
     <div class="top">
-      <div><div class="seller-name">${esc(seller.name || "Jūsu uzņēmums")}</div><div class="muted">${esc(seller.address || "")}</div></div>
+      <div>${hasLogo(seller) ? `<svg viewBox="0 0 334 114" style="height:40px;width:auto;display:block;margin-bottom:10px" aria-label="SOLIDART"><path fill="currentColor" d="${LOGO_D}"/></svg>` : ""}<div class="seller-name">${esc(seller.name || "Jūsu uzņēmums")}</div><div class="muted">${esc(seller.address || "")}</div></div>
       <div class="doc-title"><h2>${docTitle(inv, vp)}</h2><div class="no">Nr. ${esc(inv.number)}</div></div>
     </div>
     <div class="dates">
@@ -455,6 +455,9 @@ function fitSheet() {
 }
 addEventListener("resize", fitSheet);
 
+// SOLIDART logo (vektors, viewBox 334x114); rāda rēķinā, ja piegādātāja nosaukumā ir "SOLIDART"
+const LOGO_D = "M81.7 57.0 L69.8 68.9 L69.8 85.8 L52.9 85.8 L41.0 97.7 L29.0 85.8 L12.2 85.8 L12.2 68.9 L0.2 57.0 L12.2 45.0 L12.2 28.2 L29.0 28.2 L41.0 16.2 L52.9 28.2 L69.8 28.2 L69.8 45.0 Z M57.3 50.2 L57.3 40.6 L47.7 40.6 L41.0 33.9 L34.2 40.6 L24.6 40.6 L24.6 50.2 L17.9 57.0 L24.6 63.7 L24.6 73.3 L34.2 73.3 L41.0 80.0 L47.7 73.3 L57.3 73.3 L57.3 63.7 L64.0 57.0 Z M51.8 57 L41 67.8 L30.1 57 L41 46.1 Z M111.0 73.0Q107.0 73.0 104.3 71.6Q101.5 70.3 99.6 68.1L103.9 63.8Q106.9 67.2 111.4 67.2Q113.8 67.2 115.0 66.2Q116.1 65.2 116.1 63.6Q116.1 62.3 115.5 61.5Q114.8 60.7 112.7 60.4L109.7 60.0Q104.9 59.4 102.7 57.1Q100.5 54.8 100.5 51.0Q100.5 49.0 101.3 47.3Q102.0 45.7 103.5 44.5Q104.9 43.3 107.0 42.6Q109.1 41.9 111.8 41.9Q115.2 41.9 117.7 43.0Q120.3 44.1 122.2 46.1L117.8 50.5Q116.7 49.3 115.2 48.5Q113.7 47.7 111.4 47.7Q109.2 47.7 108.1 48.5Q107.0 49.2 107.0 50.6Q107.0 52.2 107.9 52.8Q108.7 53.5 110.6 53.8L113.6 54.3Q118.2 55.0 120.4 57.2Q122.7 59.3 122.7 63.2Q122.7 65.4 121.9 67.2Q121.1 69.0 119.6 70.3Q118.2 71.5 116.0 72.3Q113.8 73.0 111.0 73.0Z M142.3 73.0Q139.4 73.0 136.9 72.0Q134.5 71.0 132.7 69.0Q131.0 67.1 130.1 64.2Q129.1 61.3 129.1 57.4Q129.1 53.6 130.1 50.7Q131.0 47.8 132.7 45.9Q134.5 43.9 136.9 42.9Q139.4 41.9 142.3 41.9Q145.3 41.9 147.8 42.9Q150.2 43.9 151.9 45.9Q153.6 47.8 154.6 50.7Q155.5 53.6 155.5 57.4Q155.5 61.3 154.6 64.2Q153.6 67.1 151.9 69.0Q150.2 71.0 147.8 72.0Q145.3 73.0 142.3 73.0ZM142.3 67.2Q145.3 67.2 147.0 65.2Q148.6 63.3 148.6 59.7V55.2Q148.6 51.6 147.0 49.7Q145.3 47.7 142.3 47.7Q139.4 47.7 137.7 49.7Q136.1 51.6 136.1 55.2V59.7Q136.1 63.3 137.7 65.2Q139.4 67.2 142.3 67.2Z M163.2 72.5V42.4H169.7V66.6H181.2V72.5Z M187.0 72.5V67.2H190.9V47.6H187.0V42.4H201.3V47.6H197.4V67.2H201.3V72.5Z M209.0 42.4H220.3Q223.2 42.4 225.7 43.4Q228.1 44.3 229.9 46.2Q231.6 48.1 232.5 50.9Q233.5 53.7 233.5 57.4Q233.5 61.2 232.5 64.0Q231.6 66.8 229.9 68.7Q228.1 70.6 225.7 71.5Q223.2 72.5 220.3 72.5H209.0ZM220.3 66.6Q223.2 66.6 224.9 65.0Q226.5 63.4 226.5 59.8V55.1Q226.5 51.5 224.9 49.9Q223.2 48.2 220.3 48.2H215.5V66.6Z M259.6 72.5 257.5 65.3H247.5L245.3 72.5H238.7L248.6 42.4H256.7L266.4 72.5ZM252.5 48.4H252.3L249.0 59.8H255.9Z M279.3 72.5H272.8V42.4H287.0Q289.1 42.4 290.8 43.1Q292.4 43.8 293.6 45.1Q294.8 46.3 295.4 48.1Q296.1 49.9 296.1 52.0Q296.1 55.1 294.7 57.4Q293.4 59.6 290.6 60.7L296.5 72.5H289.3L284.0 61.4H279.3ZM286.2 55.9Q287.7 55.9 288.5 55.2Q289.3 54.4 289.3 53.0V51.1Q289.3 49.6 288.5 48.9Q287.7 48.1 286.2 48.1H279.3V55.9Z M316.5 48.2V72.5H309.9V48.2H301.8V42.4H324.6V48.2Z";
+const hasLogo = seller => /SOLIDART/i.test((seller && seller.name) || "");
 async function buildPdfBytes(inv) {
   if (inv.imported) return await importedPdfBytes(inv);
   const { PDFDocument, rgb } = PDFLib;
@@ -497,11 +500,13 @@ async function buildPdfBytes(inv) {
   newPage();
 
   // galvene
+  const y0 = y;
+  if (hasLogo(seller)) { page.drawSvgPath(LOGO_D, { x: M, y: H - y, scale: 0.36, color: INK }); y += 52; }
   txt(seller.name || "Jūsu uzņēmums", M, 15, bold);
   const addr = wrap(seller.address || "", 270, 9);
   addr.forEach((l, i) => txt(l, M, 9, reg, MUT, "l", y + 21 + i * 12));
-  txt(docTitle(inv, vp), W - M, 22, bold, INK, "r", y - 2);
-  txt("Nr. " + inv.number, W - M, 11, reg, INK, "r", y + 27);
+  txt(docTitle(inv, vp), W - M, 22, bold, INK, "r", y0 - 2);
+  txt("Nr. " + inv.number, W - M, 11, reg, INK, "r", y0 + 27);
   y += Math.max(62, 24 + addr.length * 12 + 16);
 
   // datumi
